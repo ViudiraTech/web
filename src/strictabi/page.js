@@ -604,28 +604,26 @@ function renderFixes(E, v02, K) {
   const base = v02.targets[K.id].index;
   const shades = ['#cfe0ff', '#a9c6fb', '#7aa5f5', '#5584db', '#3a64b8'];
   const totalGain = f.items.reduce((s, x) => s + (x.gain || 0), 0);
-  const item = (x) => `<li>
+  const item = (x) => {
+    const tip = `<b>${esc(x.fix)}</b><br><span class="k">对应测试</span> ${x.tests.map(esc).join('、')}<br><span class="k">现在</span> ${esc(x.error)}<br><span class="k">应该</span> ${esc(x.spec)}`;
+    return `<li data-tip="${esc(tip)}" tabindex="0">
   <span class="p">${x.priority ?? '·'}</span>
-  <span class="t">${esc(x.fix)}${x.unlock ? ` <span class="sa-tag sa-tag--warn">${esc(x.unlock)}</span>` : ''}</span>
-  <span class="gain">${x.gain ? `+${x.gain.toFixed(2)}` : ''}</span>
-  <span class="d">
-    <span class="chips">${x.tests.map((t) => `<code>${esc(t)}</code>`).join(' ')}</span>
-    <span><span class="sa-muted">现在：</span>${esc(x.error)}</span>
-    <span><span class="sa-muted">应该：</span>${esc(x.spec)}</span>
-  </span>
+  <span class="t">${esc(x.plain || x.fix)}${x.unlock ? ' <span class="sa-tag sa-tag--warn">修完可过第三道门槛</span>' : ''}</span>
+  <span class="gain">${x.gain ? `+${x.gain.toFixed(2)} 分` : ''}</span>
+  <span class="d">${esc(x.why || x.spec)}</span>
 </li>`;
-  $('#fixes').innerHTML = `<p class="sa-small sa-muted">口径：${esc(f.basis)}${isSpace ? '；按收益与优先级排列' : ''}。</p>
-${
+  };
+  $('#fixes').innerHTML = `${
   isSpace
     ? `<div class="sa-progress" role="img" aria-label="${esc(`从 ${n2(base)} 到 ${n2(base + totalGain)}`)}">
     <span style="width:${base}%;background:${K.color}"></span>
     ${f.items.map((x, i) => `<span style="width:${x.gain}%;background:${shades[i]};opacity:0.55" data-tip="${esc(`<b>${x.priority}. ${esc(x.fix)}</b><br>+${x.gain.toFixed(2)}`)}" tabindex="0"></span>`).join('')}
   </div>
-  <div class="sa-progress-legend"><span>当前 ${n2(base)}<span class="sa-star">*</span></span><span>+${totalGain.toFixed(2)} → ${n2(base + totalGain)}</span></div>`
+  <div class="sa-progress-legend"><span>现在 ${n2(base)} 分<span class="sa-star">*</span></span><span>全部修完 ${n2(base + totalGain)} 分</span></div>`
     : ''
 }
 <${isSpace ? 'ol' : 'ul'} class="sa-fixes">${f.items.map(item).join('')}</${isSpace ? 'ol' : 'ul'}>
-<p class="sa-footnote">${isSpace ? `${esc(f.total)}。` : ''}${esc(f.footnote)}${isSpace ? ` ${esc(v02.footnote)}` : ''}</p>`;
+<p class="sa-footnote">${isSpace ? '* 按新版评测规则（v0.2）换算：其余项沿用正式结果，完整重测还没跑。' : '这些问题都是本次评测实际观察到的；鼠标悬停可查看对应测试和具体报错。'}</p>`;
 }
 
 /* ---------- footer ---------- */

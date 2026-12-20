@@ -349,7 +349,9 @@
           "error": "pread64(-1) 返回 0（errno=0）",
           "spec": "offset < 0 时返回 -1 / EINVAL (22)",
           "gain": 1.45,
-          "unlock": "修完即解锁 L3"
+          "unlock": "修完即解锁 L3",
+          "plain": "读文件时检查非法位置",
+          "why": "程序要求从负数位置读文件时应该报错，现在却当作成功。修好这一项，SpaceOS-9 就能直接通过第三道门槛。"
         },
         {
           "priority": 2,
@@ -359,7 +361,9 @@
           ],
           "error": "missing sysfs dir: /sys/block",
           "spec": "提供 /sys/block 目录及块设备条目",
-          "gain": 2.5
+          "gain": 2.5,
+          "plain": "提供 /sys/block 目录",
+          "why": "系统工具靠这个目录列出硬盘，目前还没有。"
         },
         {
           "priority": 3,
@@ -370,7 +374,9 @@
           ],
           "error": "返回 EINVAL (22)",
           "spec": "支持 O_DIRECT 数据包模式管道",
-          "gain": 3.95
+          "gain": 3.95,
+          "plain": "支持按消息收发的管道",
+          "why": "有些程序会用一种按“消息”收发数据的管道，现在会被直接拒绝。"
         },
         {
           "priority": 4,
@@ -380,7 +386,9 @@
           ],
           "error": "ETIMEDOUT (110)",
           "spec": "非 *_PRIVATE futex 按物理页 / backing + offset 建立 waitqueue key",
-          "gain": 2.5
+          "gain": 2.5,
+          "plain": "让不同进程共用同一把锁",
+          "why": "多个进程一起等待同一把锁时会一直超时，多进程程序可能因此卡住。"
         },
         {
           "priority": 5,
@@ -390,7 +398,9 @@
           ],
           "error": "180/185",
           "spec": "78 getdents · 277 sync_file_range · 299 recvmmsg · 438 pidfd_getfd · 462 mseal",
-          "gain": 1.45
+          "gain": 1.45,
+          "plain": "补齐最后 5 个系统调用",
+          "why": "185 个常用系统调用里还差 5 个没有实现。"
         }
       ]
     },
@@ -405,7 +415,9 @@
             "b_futex"
           ],
           "error": "3/3 均 timeout_after_15s，rc=124",
-          "spec": "FUTEX_WAIT / FUTEX_WAKE 按 futex(2) 返回 0、EAGAIN 或 EINTR"
+          "spec": "FUTEX_WAIT / FUTEX_WAKE 按 futex(2) 返回 0、EAGAIN 或 EINTR",
+          "plain": "修好跨进程的锁等待",
+          "why": "等待锁的测试三轮都卡住超过 15 秒，多进程程序可能因此停住。"
         },
         {
           "fix": "e_stress_hdd 必现失败",
@@ -413,7 +425,9 @@
             "e_stress_hdd"
           ],
           "error": "open 临时文件 errno=2，rmdir errno=39，exit 2（汇总报告判断为 tmpfs / pagecache 偏移下溢）",
-          "spec": "stress-ng hdd 15s 内完成读写与清理"
+          "spec": "stress-ng hdd 15s 内完成读写与清理",
+          "plain": "让磁盘压力测试跑完",
+          "why": "连续读写磁盘的压力测试刚开始就报错退出，三轮都一样。"
         },
         {
           "fix": "epoll_create1 非法 flag",
@@ -421,7 +435,9 @@
             "b_epoll"
           ],
           "error": "epoll_create1(0x12345) 返回 fd=5",
-          "spec": "未知 flag 返回 -1 / EINVAL (22)"
+          "spec": "未知 flag 返回 -1 / EINVAL (22)",
+          "plain": "拒绝无效的参数",
+          "why": "创建事件监听时传入无效参数应该报错，现在却直接成功了。"
         },
         {
           "fix": "io_uring 缺失",
@@ -430,7 +446,9 @@
             "a_syscall_table_probe"
           ],
           "error": "io_uring_setup 返回 ENOSYS；槽位 181/185，缺 425 / 426 / 427 / 462",
-          "spec": "实现 io_uring_setup / enter / register（及 462 mseal）"
+          "spec": "实现 io_uring_setup / enter / register（及 462 mseal）",
+          "plain": "实现 io_uring 读写接口",
+          "why": "Linux 较新的高性能读写接口 io_uring 还没有实现。"
         },
         {
           "fix": "/sys/devices/system/cpu/online",
@@ -438,7 +456,9 @@
             "b_sysfs_nodes"
           ],
           "error": "MISSING /sys/devices/system/cpu/online",
-          "spec": "按 sysfs-devices-system-cpu stable ABI 暴露 CPU 在线掩码"
+          "spec": "按 sysfs-devices-system-cpu stable ABI 暴露 CPU 在线掩码",
+          "plain": "提供 CPU 在线状态文件",
+          "why": "系统工具要通过它知道有几颗 CPU 在工作，目前还缺。"
         },
         {
           "fix": "getdents64 根目录缺 \".\"",
@@ -446,7 +466,9 @@
             "a_getdents64"
           ],
           "error": "assertion failed: found_dot == 1",
-          "spec": "目录项需包含 \".\" 与 \"..\""
+          "spec": "目录项需包含 \".\" 与 \"..\"",
+          "plain": "目录列表补上“.”",
+          "why": "列出根目录时，少了代表目录自身的“.”这一项。"
         }
       ]
     }

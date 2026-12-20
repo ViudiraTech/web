@@ -1747,3 +1747,21 @@ html[data-theme='light'] .sa-check input { accent-color: #0d0d0d; }
     font-size: 30px !important;
   }
 }
+
+/* Fix list: one reading column, plain titles, details on hover. */
+#fixes {
+  max-width: var(--sa-prose);
+  margin: 0 auto;
+}
+.sa-fixes li {
+  cursor: default;
+}
+.sa-fixes .d {
+  color: var(--sa-fg-2);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.sa-fixes .gain {
+  font-family: var(--sa-font);
+  font-weight: 500;
+}
