@@ -14,6 +14,37 @@
   ],
   "rounds": [
     {
+      "id": "diag",
+      "label": "首轮诊断",
+      "short": "v0.1 诊断",
+      "date": "2026-12-20",
+      "start": null,
+      "end": null,
+      "fileDate": "2026-12-19",
+      "note": "仅 SpaceOS-9 参与；报告未记录具体时刻",
+      "suite": "StrictABI-v0.1"
+    },
+    {
+      "id": "r1",
+      "label": "第一轮",
+      "short": "v0.1 第一轮",
+      "date": "2026-12-20",
+      "start": "2026-12-20T14:45:00+08:00",
+      "end": "2026-12-20T15:08:00+08:00",
+      "fileDate": "2026-12-19",
+      "suite": "StrictABI-v0.1"
+    },
+    {
+      "id": "r2",
+      "label": "第二轮（当前正式）",
+      "short": "v0.1 第二轮",
+      "date": "2026-12-20",
+      "start": "2026-12-20T16:58:00+08:00",
+      "end": "2026-12-20T17:13:00+08:00",
+      "fileDate": "2026-12-20",
+      "suite": "StrictABI-v0.1"
+    },
+    {
       "id": "full",
       "label": "v0.2 全量评测",
       "short": "v0.2 全量",
@@ -21,17 +52,19 @@
       "start": null,
       "end": null,
       "sub": "19:40–19:57 完成",
-      "fileDate": "2026-12-20"
+      "fileDate": "2026-12-20",
+      "suite": "StrictABI-v0.2"
     },
     {
       "id": "cpu",
       "label": "SpaceOS-9 复跑",
-      "short": "补 CPU 在线文件",
+      "short": "v0.2 复跑",
       "date": "2026-12-20",
       "start": null,
       "end": null,
       "sub": "19:57 完成",
-      "fileDate": "2026-12-20"
+      "fileDate": "2026-12-20",
+      "suite": "StrictABI-v0.2"
     }
   ],
   "targets": {
@@ -141,7 +174,7 @@
       "compareLabel": "社区旗舰 Uinxed-Kernel",
       "gapNote": "这次 Uinxed 与另外两方使用同一份 Debian 系统盘，“启动 systemd”和系统调用速度都被真实测到；C 维度的 0/3 来自 systemd 还没能完整启动。",
       "plainGap": "差距主要在三处：systemd 还没能在它上面完整启动；io_uring、跨进程 futex 等接口还没实现；读取 /proc 信息和磁盘压力测试会卡住或报错。",
-      "plainEvolution": "这是 Uinxed 第一次和 Linux 用同一份 Debian 系统盘参加评测，“启动 systemd”和系统调用速度第一次被真实测到。之前按旧结果估算的 69.69* 只是换算；实测是 66.69，少的 3 分来自读取 /proc 信息时新出现的卡住，以及重启项不计分后磁盘压力测试的失败占比变大。",
+      "plainEvolution": "同一天里 Uinxed 参加了三次评测。下午两次按 v0.1 规则都是 66.79 分，第二次只是修好了评测工具卡住的问题。晚间按 v0.2 规则，它第一次和 Linux 用同一份 Debian 系统盘参评，“启动 systemd”和系统调用速度第一次被真实测到，得分 66.69。之前按旧结果估算的 69.69* 只是换算，少的 3 分来自读取 /proc 信息时新出现的卡住，以及重启项不计分后磁盘压力测试的失败占比变大。",
       "plainFixes": "按计分规则，每修好一项能加多少分是确定的。把下面这些全部修好，Uinxed 就能追平 Linux 的 100 分；排在前面的收益最大。"
     },
     {
@@ -185,11 +218,95 @@
       "compareLabel": "我们的研究平台 SpaceKernel（SpaceOS-9）",
       "gapNote": "SpaceOS-9 从 Debian rootfs 启动 systemd，四个维度全部满分；没通过的只有 9 个尚未写好的 TODO 测试，Linux 基线同样不通过。",
       "plainGap": "在 StrictABI 当前检查的范围里，它已经没有失败项，原始通过率和真实 Linux 一样是 86.30。剩下没通过的 9 项是还没写好的测试，Linux 同样过不了。",
-      "plainEvolution": "新版规则下的第一次全量评测里，SpaceOS-9 拿到 97.50 分，唯一的失败是缺少 CPU 在线状态文件；补上之后复跑，达到 100.00 分。上一版待修清单里的 5 处——读文件位置检查、/sys/block、按消息收发的管道、跨进程的锁、最后 5 个系统调用——这次也都已通过。这些修复目前还在工作区里，尚未提交到仓库。",
+      "plainEvolution": "同一天里，SpaceOS-9 的分数从 10 分升到 74.84，再到 85.24（v0.1 规则）；换到 v0.2 规则后先拿到 97.50，补上 CPU 在线状态文件再复跑，达到 100.00。每一步都来自内核本身的修复。上一版待修清单里的 5 处——读文件位置检查、/sys/block、按消息收发的管道、跨进程的锁、最后 5 个系统调用——这次都已通过；这些修复目前还在工作区里，尚未提交到仓库。",
       "plainFixes": "这一版没有需要修的失败项了。"
     }
   ],
   "evolution": [
+    {
+      "round": "diag",
+      "target": "spaceos-9",
+      "commit": "118fc99-dirty",
+      "index": 10.0,
+      "rawIndex": 10.0,
+      "gate": "L0",
+      "time": null,
+      "source": "report",
+      "note": "静态 glibc 2.43 的 PT_GNU_RELRO 被提前设为只读，启动即 #PF（128 次崩溃）。该轮原始 JSON 已被下一轮覆盖，数值取自 FULL_REPORT_zh.md §2。",
+      "release": "2026-12-20"
+    },
+    {
+      "round": "r1",
+      "target": "spaceos-9",
+      "commit": "8f5c3d7-dirty",
+      "index": 74.84,
+      "rawIndex": 67.01,
+      "gate": "L1",
+      "time": "2026-12-20T14:54:00+08:00",
+      "source": "history",
+      "note": "内核修复 PT_GNU_RELRO 与 CAP_SETUID，3/3 轮 64/64。",
+      "release": "2026-12-20"
+    },
+    {
+      "round": "r2",
+      "target": "spaceos-9",
+      "commit": "872d5ca",
+      "index": 85.24,
+      "rawIndex": 74.48,
+      "gate": "L1",
+      "time": "2026-12-20T17:10:21+08:00",
+      "source": "current",
+      "note": "内核修复 inotify、FIONREAD、truncate、memfd，+5 项转 PASS。",
+      "release": "2026-12-20"
+    },
+    {
+      "round": "r1",
+      "target": "uinxed-kernel",
+      "commit": "e2d9ba87",
+      "index": 66.79,
+      "rawIndex": 57.99,
+      "gate": "L1",
+      "time": "2026-12-20T15:04:00+08:00",
+      "source": "history",
+      "note": "3/3 轮 parsed=63：b_futex 挂死，阻塞评测器的 waitpid。",
+      "release": "2026-12-20"
+    },
+    {
+      "round": "r2",
+      "target": "uinxed-kernel",
+      "commit": "e2d9ba87",
+      "index": 66.79,
+      "rawIndex": 57.99,
+      "gate": "L1",
+      "time": "2026-12-20T17:13:51+08:00",
+      "source": "current",
+      "note": "评测器 strictabi-exec 改为有界回收后 3/3 轮 64/64；内核代码与分数均未变化，b_futex 如实记为 rc=124。",
+      "release": "2026-12-20"
+    },
+    {
+      "round": "r1",
+      "target": "linux-baseline",
+      "commit": "debian-host-kernel",
+      "index": 100.0,
+      "rawIndex": 86.3,
+      "gate": "L2",
+      "time": "2026-12-20T14:45:00+08:00",
+      "source": "history",
+      "note": "批次 2/3 超时重启，多数表决 100.00。",
+      "release": "2026-12-20"
+    },
+    {
+      "round": "r2",
+      "target": "linux-baseline",
+      "commit": "debian-host-kernel",
+      "index": 100.0,
+      "rawIndex": 86.3,
+      "gate": "L2",
+      "time": "2026-12-20T17:01:35+08:00",
+      "source": "current",
+      "note": "3/3 轮全部 64/64。",
+      "release": "2026-12-20"
+    },
     {
       "round": "full",
       "target": "spaceos-9",
@@ -508,7 +625,7 @@
   ],
   "compareCaption": "括号内为相对分。c_systemd_failed_units 与 e_reboot_cycles 在真实 Linux 上失败，按规则列为 baseline-excluded、不计分，所以本版稳定性按 4 项计算；三方的重启结果单独列出。",
   "excludedNote": "c_systemd_failed_units：共享 rootfs 中的 spaceos-modules.service 在真实 Linux 上失败；e_reboot_cycles：Linux 基线第 1 次重启 60.07 s 超时（ok=False），后 4 次未执行。",
-  "evolutionTitle": "StrictABI-v0.2 相对总指数 · 2026-12-20 晚间评测",
+  "evolutionTitle": "相对总指数 · 2026-12-20 全天五次评测",
   "newlyPassed": {
     "target": "spaceos-9",
     "from": "872d5ca-dirty",
@@ -516,5 +633,6 @@
     "tests": [
       "b_sysfs_nodes"
     ]
-  }
+  },
+  "evolutionCaption": "下午三次按 StrictABI-v0.1 计分，晚间两次按 v0.2 计分；v0.2 只去掉了 uname 品牌名断言，其余测试与规则不变，但两段分数分属不同版本的规则。时间均为北京时间（UTC+08:00）。"
 }

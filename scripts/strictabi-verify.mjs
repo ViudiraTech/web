@@ -65,13 +65,15 @@ for (const rel of versions.releases) {
   }
 
   // Editorial evolution points that claim to be current/history must match measured.
+  const releaseData = (id) => (id ? JSON.parse(fs.readFileSync(path.join(dataDir, versions.releases.find((r) => r.id === id).measured), 'utf8')) : M);
   for (const p of E.evolution) {
+    const PM = releaseData(p.release);
     if (p.source === 'current') {
-      const t = M.targets[p.target];
-      check(eq(t.index, p.index) && eq(t.rawIndex, p.rawIndex) && t.commit === p.commit && t.highestGate === p.gate, `${tag} evolution ${p.target} ${p.commit} current == measured`);
+      const t = PM.targets[p.target];
+      check(eq(t.index, p.index) && eq(t.rawIndex, p.rawIndex) && t.commit === p.commit && t.highestGate === p.gate, `${tag} evolution ${p.target} ${p.commit} current == measured${p.release ? ` (${p.release})` : ''}`);
     } else if (p.source === 'history') {
-      const t = M.history.targets[p.target];
-      check(eq(t.index, p.index) && eq(t.rawIndex, p.rawIndex) && t.commit === p.commit && t.highestGate === p.gate, `${tag} evolution ${p.target} ${p.commit} history == measured`);
+      const t = PM.history.targets[p.target];
+      check(eq(t.index, p.index) && eq(t.rawIndex, p.rawIndex) && t.commit === p.commit && t.highestGate === p.gate, `${tag} evolution ${p.target} ${p.commit} history == measured${p.release ? ` (${p.release})` : ''}`);
     } else {
       check(p.source === 'report' && /FULL_REPORT_zh/.test(p.note), `${tag} evolution ${p.commit} is flagged as report-sourced`);
     }

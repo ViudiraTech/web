@@ -437,7 +437,7 @@ function renderEvolution(E, list) {
         `<li>${markerSvg(t.marker, t.color, 12)}<span><strong>${esc(t.display)} <code>${esc(p.commit)}</code> · ${n2(p.index)}</strong> <span class="sa-muted">${esc(p.time ? cst(p.time, { seconds: p.time.slice(17, 19) !== '00' }) : `${roundsById[p.round].date}（${roundsById[p.round].note}）`)}</span><br>${esc(p.note)}</span></li>`,
     )
     .join('')}</ul>
-  <p class="sa-caption">时间均为北京时间（UTC+08:00）。</p>
+  <p class="sa-caption">${esc(E.evolutionCaption || '时间均为北京时间（UTC+08:00）。')}</p>
 </div>`;
   chart(root.querySelector('#evo-chart'), (w) =>
     lineChart({
@@ -451,11 +451,13 @@ function renderEvolution(E, list) {
         labelPos: t.kind === 'baseline' || t.index >= Math.max(...list.filter((x) => x.kind !== 'baseline').map((x) => x.index)) ? 'above' : 'below',
         points: pts
           .filter((p) => p.target === t.id && roundIds.includes(p.round))
-          .map((p) => ({
+          .map((p, i) => ({
             xi: roundIds.indexOf(p.round),
             y: p.index,
-            label: n2(p.index),
-            tip: `<b>${esc(t.display)} <code>${esc(p.commit)}</code></b><br><span class="k">相对总指数</span> ${n2(p.index)} · <span class="k">原始</span> ${n2(p.rawIndex)} · <span class="k">门槛</span> ${esc(p.gate)}<br><span class="k">${esc(p.time ? cst(p.time, { seconds: true }) : roundsById[p.round].date)}</span><br>${esc(p.note)}`,
+            // The baseline is the flat 100 reference: label it once so it does
+            // not sit on top of kernel labels that reach the same height.
+            label: t.kind === 'baseline' && i > 0 ? '' : n2(p.index),
+            tip: `<b>${esc(t.display)} <code>${esc(p.commit)}</code></b>${roundsById[p.round].suite ? ` · ${esc(roundsById[p.round].suite)}` : ''}<br><span class="k">相对总指数</span> ${n2(p.index)} · <span class="k">原始</span> ${n2(p.rawIndex)} · <span class="k">门槛</span> ${esc(p.gate)}<br><span class="k">${esc(p.time ? cst(p.time, { seconds: true }) : roundsById[p.round].date)}</span><br>${esc(p.note)}`,
           })),
       })),
       ticks: [0, 20, 40, 60, 80, 100],
