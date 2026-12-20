@@ -13,6 +13,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseCsv } from '../src/strictabi/csv.js';
+import { gainTable, weightedIndex } from '../src/strictabi/scoring.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = path.join(root, 'public', 'data', 'strictabi');
@@ -27,6 +28,7 @@ const eq = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-9;
 
 const versions = JSON.parse(fs.readFileSync(path.join(dataDir, 'versions.json'), 'utf8'));
 check(versions.timezone === 'Asia/Shanghai', 'versions.json timezone is Asia/Shanghai');
+check(versions.releases.some((r) => r.id === versions.default), `default release ${versions.default} is listed`);
 
 for (const rel of versions.releases) {
   const M = JSON.parse(fs.readFileSync(path.join(dataDir, rel.measured), 'utf8'));
@@ -75,32 +77,57 @@ for (const rel of versions.releases) {
     }
   }
 
-  // v0.2 projection: flagged, uname-only delta, and A counts consistent.
-  check(E.v02.status === 'projected' && /\*/.test(E.v02.badge) && /尚未重跑/.test(E.v02.footnote), `${tag} v0.2 is labelled as a projection`);
-  for (const [id, v] of Object.entries(E.v02.targets)) {
-    const a = M.targets[id].dimensions.A;
-    const flips = E.v02.matrixFlip.filter((t) => rows.find((r) => r.id === t)[`${key[id]}_result`] !== 'pass').length;
-    check(v.A.passed === a.passed + flips && v.A.total === a.total, `${tag} v0.2 ${id} A ${v.A.passed}/${v.A.total} = v0.1 ${a.passed} + ${flips} uname flips`);
-    // Use the unrounded weighted sum; the published index is rounded.
-    const v01 = Object.values(M.targets[id].dimensions).reduce((sum, d) => sum + d.score * d.weight, 0);
-    const projected = v01 + (v.A.score - a.score) * a.weight;
-    check(Math.abs(projected - v.index) < 0.006, `${tag} v0.2 ${id} index ${v.index} == v0.1 index + ΔA×0.45 (${projected.toFixed(3)})`);
+  // A projected next-suite score (v0.1 release only): flagged, uname-only delta.
+  if (E.v02) {
+    check(E.v02.status === 'projected' && /\*/.test(E.v02.badge) && /尚未重跑/.test(E.v02.footnote), `${tag} v0.2 is labelled as a projection`);
+    for (const [id, v] of Object.entries(E.v02.targets)) {
+      const a = M.targets[id].dimensions.A;
+      const flips = E.v02.matrixFlip.filter((t) => rows.find((r) => r.id === t)[`${key[id]}_result`] !== 'pass').length;
+      check(v.A.passed === a.passed + flips && v.A.total === a.total, `${tag} v0.2 ${id} A ${v.A.passed}/${v.A.total} = v0.1 ${a.passed} + ${flips} uname flips`);
+      const projected = weightedIndex(M.targets[id]) + (v.A.score - a.score) * a.weight;
+      check(Math.abs(projected - v.index) < 0.006, `${tag} v0.2 ${id} index ${v.index} == v0.1 index + ΔA×0.45 (${projected.toFixed(3)})`);
+    }
+  } else {
+    check(!JSON.stringify(E).includes('换算值'), `${tag} official release carries no projected values`);
   }
 
-  // SpaceOS-9 fix list sums to 100 on the v0.2 basis.
-  const sp = E.fixes['spaceos-9'];
-  const total = sp.items.reduce((s, x) => s + x.gain, 0);
-  check(Math.abs(E.v02.targets['spaceos-9'].index + total - 100) < 0.006, `${tag} SpaceOS-9 fixes ${total.toFixed(2)} lift 88.15 to 100.00`);
-  // Uinxed lmbench must stay "not measured", never 0.
-  check(M.targets['uinxed-kernel'].performance.lmbenchSyscallUs === null, `${tag} Uinxed-Kernel lmbench is null (not measured)`);
-  // Reboot/stress logs present for every target.
+  // Fix lists: quoted gains must close the gap on the projected basis;
+  // computed gains must cover every counted failure and close the gap to 100.
+  const gainOf = gainTable(rows, M.targets['linux-baseline'], excluded);
+  const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+  for (const [id, f] of Object.entries(E.fixes)) {
+    const t = M.targets[id];
+    if (f.computeGains) {
+      const tests = new Set(f.items.flatMap((x) => x.tests));
+      const failing = rows.filter((r) => gainOf(r, id) > 0).map((r) => r.id);
+      const missing = failing.filter((x) => !tests.has(x));
+      check(!missing.length, `${tag} ${id} fix list covers all ${failing.length} counted failures${missing.length ? ` (missing ${missing.join(', ')})` : ''}`);
+      const extra = [...tests].filter((x) => byId[x]?.[`${key[id]}_result`] === 'pass');
+      check(!extra.length, `${tag} ${id} fix list names no passing test${extra.length ? ` (${extra.join(', ')})` : ''}`);
+      const total = [...tests].reduce((s, x) => s + gainOf(byId[x], id), 0);
+      check(Math.abs(weightedIndex(t) + total - 100) < 0.006, `${tag} ${id} computed gains ${total.toFixed(2)} lift ${t.index} to 100.00`);
+    } else if (f.items.length && f.items.every((x) => x.gain != null) && E.v02) {
+      const total = f.items.reduce((s, x) => s + x.gain, 0);
+      check(Math.abs(E.v02.targets[id].index + total - 100) < 0.006, `${tag} ${id} fixes ${total.toFixed(2)} lift ${E.v02.targets[id].index}* to 100.00`);
+    } else if (!f.items.length) {
+      check(rows.every((r) => gainOf(r, id) === 0) && eq(t.index, 100), `${tag} ${id} has no counted failures, matching its empty fix list`);
+    }
+  }
+
   for (const [id, t] of Object.entries(M.targets)) {
-    check(t.reboot.length === 5, `${tag} ${id} has 5 reboot cycles`);
+    // lmbench is either measured (> 0) or explicitly not measured (null), never 0.
+    const lm = t.performance.lmbenchSyscallUs;
+    check(lm === null || lm > 0, `${tag} ${id} lmbench ${lm === null ? 'not measured (null)' : `${lm} µs`}`);
+    // Five reboot cycles, or a failed reboot test that stops early.
+    const rebootRow = byId.e_reboot_cycles[`${key[id]}_result`];
+    check(t.reboot.length === 5 || (rebootRow === 'fail' && t.reboot.some((r) => !r.ok)), `${tag} ${id} reboot log has ${t.reboot.length} cycle(s), test ${rebootRow}`);
     check(['cpu', 'vm', 'hdd', 'switch'].every((s) => t.stress[s].metrics.length > 0), `${tag} ${id} stress-ng metrics present`);
+    // Editorial commit labels match the measured commit.
+    check(!E.targets[id].commitLabel || E.targets[id].commitLabel === t.commit, `${tag} ${id} commit label ${E.targets[id].commitLabel} == ${t.commit}`);
   }
 
   if (src) {
-    const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'strictabi-import.mjs'), '--src', src, '--date', rel.id, '--prev', M.history?.fileDate || '', '--check'], { encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'strictabi-import.mjs'), '--src', src, ...M.importArgs, '--check'], { encoding: 'utf8' });
     check(r.status === 0, `${tag} measured.json and CSV byte-identical to ${src} (${(r.stdout || r.stderr).trim()})`);
   }
 }

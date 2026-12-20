@@ -8,12 +8,12 @@ import { parseCsv } from './csv.js';
 import { barChart, bindTooltips, esc, lineChart, markerSvg, radarChart } from './charts.js';
 import { cardArt } from './art.js';
 import { startHero } from './hero-start.js';
+import { CSV_KEY, gainTable } from './scoring.js';
 
 const DATA_ROOT = new URL(`${import.meta.env.BASE_URL}data/strictabi/`, window.location.href.split('#')[0]);
 const TZ = 'Asia/Shanghai';
 const DIMS = ['A', 'B', 'C', 'E'];
 const DIM_NAMES = { A: '系统调用', B: '内核接口', C: '启动 systemd', E: '稳定性' };
-const CSV_KEY = { 'linux-baseline': 'baseline', 'spaceos-9': 'spaceos9', 'uinxed-kernel': 'uinxed' };
 
 /* ---------------- formatting ---------------- */
 
@@ -180,10 +180,14 @@ function render(ctx, kernelId) {
     const spec = `Linux ${M.spec.kernel} LTS + man-pages-${M.spec.manPages}`;
   const specPending = M.spec.status !== 'locked';
   const excludedIds = new Set(M.governance.baselineExcluded.map((x) => x.id));
-  const flipIds = new Set(E.v02.matrixFlip);
-  const v02 = E.v02;
-  const v2K = v02.targets[K.id];
-  const v2O = v02.targets[O.id];
+  // A release may carry a projected next-suite score (v0.1 did); an official
+  // v0.2 release does not.
+  const v02 = E.v02 || null;
+  const flipIds = new Set(v02?.matrixFlip || []);
+  const v2K = v02?.targets[K.id] || null;
+  const v2O = v02?.targets[O.id] || null;
+  const suiteShort = M.suite.id.replace('StrictABI-', '');
+  const gainOf = gainTable(matrix, M.targets['linux-baseline'], excludedIds);
   const members = gateMembers(matrix);
   const rows = Object.fromEntries(matrix.map((r) => [r.id, r]));
   const levels = ['L1', 'L2', 'L3', 'L4'];
@@ -275,9 +279,9 @@ function render(ctx, kernelId) {
         <span class="sa-muted">${esc(E.updatedAtNote)}；页面发布于 ${esc(cst(E.pagePublishedAt))}</span>
         <dl>
           <dt>评测平台</dt><dd>${esc(M.platform)}</dd>
-          <dt>基准版本</dt><dd><strong>${esc(M.suite.id)}</strong>（${esc(M.suite.version)}，完整三轮官方实测）；${esc(v02.suiteId)} 为换算值<span class="sa-star">*</span></dd>
+          <dt>基准版本</dt><dd><strong>${esc(M.suite.id)}</strong>（${esc(M.suite.version)}，完整三轮官方实测）${v02 ? `；${esc(v02.suiteId)} 为换算值<span class="sa-star">*</span>` : ''}</dd>
           <dt>规范基线</dt><dd>${esc(spec)}${specPending ? ' · <span class="sa-tag sa-tag--warn">候选，待最终确认</span>' : ''}</dd>
-          ${trio.map((t) => `<dt>${esc(t.display)}</dt><dd><code>${esc(t.commit)}</code> · ${esc(t.kernelVersion)}${t.commitTime ? ` · 提交于 ${esc(cst(t.commitTime, { seconds: true }))}` : ''}</dd>`).join('')}
+          ${trio.map((t) => `<dt>${esc(t.display)}</dt><dd><code>${esc(t.commit)}</code> · ${esc(t.kernelVersion)}${t.commitTime ? ` · 提交于 ${esc(cst(t.commitTime, { seconds: true }))}` : ''}${t.commitNote ? ` · ${esc(t.commitNote)}` : ''}</dd>`).join('')}
           <dt>时区</dt><dd>全部时间为 Asia/Shanghai (UTC+08:00)</dd>
           <dt>数据版本</dt><dd><label class="sa-field"><span class="sa-visually-hidden">切换数据版本</span><select id="release-select"></select></label></dd>
         </dl>
@@ -316,15 +320,15 @@ function render(ctx, kernelId) {
 
   renderCards([B, K, O], K);
   ROOT.querySelectorAll('canvas[data-art]').forEach((c) => cleanups.push(cardArt(c, c.dataset.art).destroy));
-  renderCompare({ K, O, B, intro, otherIntro, v2K, v2O, matrix, excludedIds, members, rows });
+  renderCompare({ K, O, B, E, intro, otherIntro, v2K, v2O, suiteShort, matrix, excludedIds, members, rows });
   renderDims(trio);
   renderGates(trio, E, matrix);
   renderRun(trio);
   renderEvolution(E, trio);
-  renderFixes(E, v02, K);
-  renderMatrix(matrix, [B, T('spaceos-9'), T('uinxed-kernel')], excludedIds, flipIds, v02);
+  renderFixes(E, v02, K, { gainOf, rows, members, blocker });
+  renderMatrix(matrix, [B, T('spaceos-9'), T('uinxed-kernel')], excludedIds, flipIds, v02, M);
   renderMethod(M, E, [B, T('spaceos-9'), T('uinxed-kernel')], matrix, ctx);
-  renderFooter(M, E, K, spec, specPending);
+  renderFooter(M, E, K, spec, specPending, v02);
   buildToc();
   cleanups.push(bindTooltips(art, $('#sa-tip')));
 }
@@ -351,7 +355,7 @@ function renderCards(list, K) {
     .join('');
 }
 /* ---------- three-way comparison ---------- */
-function renderCompare({ K, O, B, intro, otherIntro, v2K, v2O, matrix, excludedIds }) {
+function renderCompare({ K, O, B, E, intro, otherIntro, v2K, v2O, suiteShort, matrix, excludedIds }) {
   const kk = CSV_KEY[K.id];
   const ko = CSV_KEY[O.id];
   // The verdict is computed from the data, so it flips by itself if a later
@@ -364,7 +368,7 @@ function renderCompare({ K, O, B, intro, otherIntro, v2K, v2O, matrix, excludedI
         ? `${K.display} 目前的 Linux ABI 覆盖比${otherIntro.compareLabel}${gap}更全面`
         : `${K.display} 目前的 Linux ABI 覆盖还不如${otherIntro.compareLabel}${gap}全面`;
   const dims = DIMS.map((d) => `${d} 维度 ${K.dimensions[d].passed}/${K.dimensions[d].total} 对 ${O.dimensions[d].passed}/${O.dimensions[d].total}`).join('，');
-  const numbers = `StrictABI-v0.1 相对总指数 ${n2(K.index)} 对 ${n2(O.index)}（v0.2 换算 ${n2(v2K.index)}* 对 ${n2(v2O.index)}*），原始 stable 通过率 ${n2(K.rawIndex)} 对 ${n2(O.rawIndex)}；${dims}。两者距 Linux 基线（${n2(B.index)}）分别还差 ${n2(B.index - K.index)} 与 ${n2(B.index - O.index)}。`;
+  const numbers = `StrictABI-${suiteShort} 相对总指数 ${n2(K.index)} 对 ${n2(O.index)}${v2K ? `（v0.2 换算 ${n2(v2K.index)}* 对 ${n2(v2O.index)}*）` : ''}，原始 stable 通过率 ${n2(K.rawIndex)} 对 ${n2(O.rawIndex)}；${dims}。两者距 Linux 基线（${n2(B.index)}）分别还差 ${n2(B.index - K.index)} 与 ${n2(B.index - O.index)}。`;
   const onlyO = matrix.filter((r) => statusOf(r, ko) === 'pass' && statusOf(r, kk) !== 'pass');
   const onlyK = matrix.filter((r) => statusOf(r, kk) === 'pass' && statusOf(r, ko) !== 'pass');
   const both = matrix.filter((r) => r.todo !== 'true' && statusOf(r, kk) !== 'pass' && statusOf(r, ko) !== 'pass');
@@ -372,7 +376,12 @@ function renderCompare({ K, O, B, intro, otherIntro, v2K, v2O, matrix, excludedI
     list.length
       ? list.map((r) => `<span class="sa-diff"><code>${esc(r.id)}</code>${statusChip(statusOf(r, key))}${excludedIds.has(r.id) ? '<span class="sa-tag">baseline-excluded，不计分</span>' : ''}</span>`).join('')
       : '<span class="sa-muted">无</span>';
-  const reboot = (t) => `${int(Math.min(...t.reboot.map((r) => r.ms)))}–${int(Math.max(...t.reboot.map((r) => r.ms)))}`;
+  const reboot = (t) => {
+    const ok = t.reboot.filter((r) => r.ok).length;
+    const bad = t.reboot.find((r) => !r.ok);
+    if (bad) return `${ok}/5 · 第 ${bad.cycle} 次 ${int(bad.ms)} ms 超时${t.reboot.length < 5 ? '，后续未执行' : ''}`;
+    return `${ok}/5 · ${int(Math.min(...t.reboot.map((r) => r.ms)))}–${int(Math.max(...t.reboot.map((r) => r.ms)))} ms`;
+  };
   const ev = (t) => [t.stabilityEvents.panic, t.stabilityEvents.oops, t.stabilityEvents.lockup, t.stabilityEvents.oom].join(' / ');
   const cols = [K, O, B];
   const row = (label, f, note = '') => `<tr><th scope="row">${label}${note ? `<span class="sa-muted sa-small"> ${note}</span>` : ''}</th>${cols.map((t, i) => `<td${i === 0 ? ' class="is-self"' : ''}>${f(t)}</td>`).join('')}</tr>`;
@@ -383,15 +392,15 @@ function renderCompare({ K, O, B, intro, otherIntro, v2K, v2O, matrix, excludedI
 <div class="sa-table-wrap sa-ctable-wrap"><table class="sa-ctable">
   <thead><tr><th scope="col">指标</th>${cols.map((t, i) => `<th scope="col"${i === 0 ? ' class="is-self"' : ''}><span class="sa-dot" style="background:${t.color}"></span>${esc(t.display)}</th>`).join('')}</tr></thead>
   <tbody>
-    ${row('相对总指数', (t) => `<b>${n2(t.index)}</b>`, 'v0.1')}
-    ${row('v0.2 换算', (t) => (t.kind === 'baseline' ? n2(100) : `${n2(v2[t.id].index)}*`))}
+    ${row('相对总指数', (t) => `<b>${n2(t.index)}</b>`, suiteShort)}
+    ${v2K ? row('v0.2 换算', (t) => (t.kind === 'baseline' ? n2(100) : `${n2(v2[t.id].index)}*`)) : ''}
     ${row('原始 stable 通过率', (t) => n2(t.rawIndex))}
     ${DIMS.map((d) => row(`${d}. ${DIM_NAMES[d]}`, (t) => `${t.dimensions[d].passed}/${t.dimensions[d].total} <span class="sa-muted">(${n2(t.dimensions[d].score)})</span>`, `${Math.round(t0(cols).dimensions[d].weight * 100)}%`)).join('')}
     ${row('最高连续门槛', (t) => esc(t.highestGate))}
     ${row('评测形态', (t) => esc(t.runForm))}
     ${row('启动到 Agent 就绪', (t) => `${int(t.performance.bootToAgentMs)} ms`, '不计分')}
-    ${row('lmbench syscall', (t) => (t.performance.lmbenchSyscallUs == null ? '<span class="sa-muted">未测（initramfs）</span>' : `${t.performance.lmbenchSyscallUs} us`), '不计分')}
-    ${row('5 次重启', (t) => `${t.reboot.filter((r) => r.ok).length}/5 · ${reboot(t)} ms`)}
+    ${row('lmbench syscall', (t) => (t.performance.lmbenchSyscallUs == null ? '<span class="sa-muted">未测</span>' : `${t.performance.lmbenchSyscallUs} µs`), '不计分')}
+    ${row('5 次重启', reboot, excludedIds.has('e_reboot_cycles') ? '本版不计分' : '')}
     ${row('Panic / Oops / Lockup / OOM', ev)}
     ${row('批次解析', (t) => t.batches.map((b) => `${b}`).join(' / '))}
   </tbody>
@@ -401,7 +410,7 @@ function renderCompare({ K, O, B, intro, otherIntro, v2K, v2O, matrix, excludedI
   <dt>${esc(K.display)} 通过、${esc(O.display)} 未通过（${onlyK.length} 项）</dt><dd>${chips(onlyK, ko)}</dd>
   <dt>两者都未通过（不含 9 个 TODO stub，${both.length} 项）</dt><dd>${chips(both, kk)}</dd>
 </dl>
-<p class="sa-caption">括号内为相对分。SpaceOS-9 第 3 轮批次超时（前两轮 64/64，多数表决不受影响）；c_systemd_failed_units 在真实 Linux 上失败，已计入 baseline-excluded，不进入主指数。* v0.2 为换算值。</p>`;
+<p class="sa-caption">${esc(E.compareCaption)}</p>`;
 }
 const t0 = (cols) => cols[0];
 
@@ -416,7 +425,7 @@ function renderEvolution(E, list) {
   const roundIds = rounds.map((r) => r.id);
   const roundsById = Object.fromEntries(E.rounds.map((r) => [r.id, r]));
   root.innerHTML = `<div class="sa-card">
-  <div class="sa-card__head"><h4 class="sa-card__title">StrictABI-v0.1 相对总指数 · 2026-12-20 三次评测</h4>${KA_MARK}</div>
+  <div class="sa-card__head"><h4 class="sa-card__title">${esc(E.evolutionTitle)}</h4>${KA_MARK}</div>
   ${legend(list.map((t) => ({ marker: t.marker, color: t.color, label: t.display })))}
   <div class="sa-chart" id="evo-chart"></div>
   <ul class="sa-milestones">${pts
@@ -433,7 +442,7 @@ function renderEvolution(E, list) {
   chart(root.querySelector('#evo-chart'), (w) =>
     lineChart({
       width: w,
-      xCats: rounds.map((r) => ({ label: r.short, sub: r.start ? `${hm(r.start)}–${hm(r.end)}` : '时刻未记录' })),
+      xCats: rounds.map((r) => ({ label: r.short, sub: r.sub || (r.start ? `${hm(r.start)}–${hm(r.end)}` : '时刻未记录') })),
       series: list.map((t) => ({
         label: t.display,
         color: t.color,
@@ -540,6 +549,7 @@ function renderRun(list) {
       minBar: 40,
     });
   };
+  const rebootMax = Math.max(...pair.flatMap((t) => t.reboot.map((r) => r.ms))) > 45000 ? 100000 : 50000;
   const rebootLines = (w) =>
     lineChart({
       width: w,
@@ -549,12 +559,12 @@ function renderRun(list) {
         color: t.color,
         marker: t.marker,
         dash: t.kind === 'baseline' ? '4 4' : null,
-        points: t.reboot.map((r) => ({ xi: r.cycle - 1, y: r.ms, tip: `<b>${esc(t.display)} · cycle ${r.cycle}/5</b><br>${r.ok ? 'OK' : 'FAIL'} · ${int(r.ms)} ms` })),
+        points: t.reboot.map((r) => ({ xi: r.cycle - 1, y: r.ms, tip: `<b>${esc(t.display)} · 第 ${r.cycle} 次</b><br>${r.ok ? '成功' : '超时失败'} · ${int(r.ms)} ms` })),
       })),
       log: true,
       min: 1000,
-      max: 50000,
-      ticks: [1000, 2000, 5000, 10000, 20000, 50000],
+      max: rebootMax,
+      ticks: [1000, 2000, 5000, 10000, 20000, 50000, 100000].filter((v) => v <= rebootMax),
       fmt: (v) => `${v / 1000} 秒`,
       yTitle: '耗时（对数刻度）',
       xTitle: '',
@@ -582,7 +592,12 @@ function renderRun(list) {
         ? '用 lmbench 测一次最简单的系统调用。Uinxed 这次运行在精简环境里，缺少测试工具需要的运行库，所以没有测，不代表是 0。'
         : '用 lmbench 测一次最简单的系统调用。只作参考，不计入总分。',
       stress: `让系统连续 15 秒满负荷做${STRESS[stressor]}，看它能否扛住、完成了多少次操作。${failText || '三方都顺利跑完。'}鼠标悬停可查看每一轮的结果。`,
-      reboot: `连续重启 5 次，记录每次重新就绪的时间。${pair.map((t) => `${name(t)} ${t.reboot.filter((r) => r.ok).length}/5 次成功`).join('，')}。`,
+      reboot: `连续重启 5 次，记录每次重新就绪的时间。${pair
+        .map((t) => {
+          const bad = t.reboot.find((r) => !r.ok);
+          return bad ? `${name(t)} 第 ${bad.cycle} 次重启 ${(bad.ms / 1000).toFixed(1)} 秒仍未就绪，判为超时` : `${name(t)} ${t.reboot.filter((r) => r.ok).length}/5 次成功`;
+        })
+        .join('，')}。${pair.some((t) => t.reboot.some((r) => !r.ok) && t.kind === 'baseline') ? '因为 Linux 基线这项没通过，按规则本版重启不计入三方的总分。' : ''}`,
     }[tab];
     c.draw();
   };
@@ -598,47 +613,65 @@ function renderRun(list) {
 }
 
 /* ---------- fixes ---------- */
-function renderFixes(E, v02, K) {
+function renderFixes(E, v02, K, { gainOf, rows, members, blocker }) {
   const f = E.fixes[K.id];
-  const isSpace = K.id === 'spaceos-9';
-  const base = v02.targets[K.id].index;
-  const shades = ['#cfe0ff', '#a9c6fb', '#7aa5f5', '#5584db', '#3a64b8'];
-  const totalGain = f.items.reduce((s, x) => s + (x.gain || 0), 0);
+  // Gains are either quoted from the report (v0.1, on the projected basis) or
+  // computed from the scoring rule for this release.
+  const items = f.items.map((x) => ({
+    ...x,
+    gain: f.computeGains ? [...new Set(x.tests)].reduce((s, id) => s + gainOf(rows[id], K.id), 0) : x.gain,
+    gate: f.computeGains && blocker && x.tests.some((id) => members[blocker].includes(id)) ? blocker : null,
+  }));
+  if (f.computeGains) items.sort((a, b) => b.gain - a.gain);
+  items.forEach((x, i) => {
+    if (f.computeGains) x.priority = i + 1;
+  });
+  const projected = !f.computeGains && v02 && v02.targets[K.id];
+  const base = projected ? v02.targets[K.id].index : K.index;
+  const totalGain = items.reduce((s, x) => s + (x.gain || 0), 0);
+  const ranked = items.some((x) => x.priority);
   const item = (x) => {
     const tip = `<b>${esc(x.fix)}</b><br><span class="k">对应测试</span> ${x.tests.map(esc).join('、')}<br><span class="k">现在</span> ${esc(x.error)}<br><span class="k">应该</span> ${esc(x.spec)}`;
+    const tag = x.unlock ? '修完可过第三道门槛' : x.gate ? `过 ${x.gate} 门槛需要` : '';
     return `<li data-tip="${esc(tip)}" tabindex="0">
   <span class="p">${x.priority ?? '·'}</span>
-  <span class="t">${esc(x.plain || x.fix)}${x.unlock ? ' <span class="sa-tag sa-tag--warn">修完可过第三道门槛</span>' : ''}</span>
+  <span class="t">${esc(x.plain || x.fix)}${tag ? ` <span class="sa-tag sa-tag--warn">${esc(tag)}</span>` : ''}</span>
   <span class="gain">${x.gain ? `+${x.gain.toFixed(2)} 分` : ''}</span>
   <span class="d">${esc(x.why || x.spec)}</span>
 </li>`;
   };
+  if (!items.length) {
+    $('#fixes').innerHTML = `<div class="sa-progress" role="img" aria-label="${esc(`${n2(K.index)} 分`)}"><span style="width:${K.index}%;background:${K.color}"></span></div>
+<div class="sa-progress-legend"><span>现在 ${n2(K.index)} 分</span><span>Linux 100.00 分</span></div>
+<p>${esc(f.emptyNote || '')}</p>`;
+    return;
+  }
   $('#fixes').innerHTML = `${
-  isSpace
-    ? `<div class="sa-progress" role="img" aria-label="${esc(`从 ${n2(base)} 到 ${n2(base + totalGain)}`)}">
+    totalGain
+      ? `<div class="sa-progress" role="img" aria-label="${esc(`从 ${n2(base)} 到 ${n2(base + totalGain)}`)}">
     <span style="width:${base}%;background:${K.color}"></span>
-    ${f.items.map((x, i) => `<span style="width:${x.gain}%;background:${shades[i]};opacity:0.55" data-tip="${esc(`<b>${x.priority}. ${esc(x.fix)}</b><br>+${x.gain.toFixed(2)}`)}" tabindex="0"></span>`).join('')}
+    ${items.map((x, i) => `<span style="width:${x.gain}%;background:${K.color};opacity:${(0.55 - (i / items.length) * 0.35).toFixed(2)}" data-tip="${esc(`<b>${x.priority ?? ''}. ${esc(x.plain || x.fix)}</b><br>+${x.gain.toFixed(2)} 分`)}" tabindex="0"></span>`).join('')}
   </div>
-  <div class="sa-progress-legend"><span>现在 ${n2(base)} 分<span class="sa-star">*</span></span><span>全部修完 ${n2(base + totalGain)} 分</span></div>`
-    : ''
-}
-<${isSpace ? 'ol' : 'ul'} class="sa-fixes">${f.items.map(item).join('')}</${isSpace ? 'ol' : 'ul'}>
-<p class="sa-footnote">${isSpace ? '* 按新版评测规则（v0.2）换算：其余项沿用正式结果，完整重测还没跑。' : '这些问题都是本次评测实际观察到的；鼠标悬停可查看对应测试和具体报错。'}</p>`;
+  <div class="sa-progress-legend"><span>现在 ${n2(base)} 分${projected ? '<span class="sa-star">*</span>' : ''}</span><span>全部修完 ${n2(Math.min(100, base + totalGain))} 分</span></div>`
+      : ''
+  }
+<${ranked ? 'ol' : 'ul'} class="sa-fixes">${items.map(item).join('')}</${ranked ? 'ol' : 'ul'}>
+<p class="sa-footnote">${esc(projected ? '* 按新版评测规则（v0.2）换算：其余项沿用正式结果，完整重测还没跑。' : f.footnote && f.computeGains ? f.footnote : '这些问题都是本次评测实际观察到的；鼠标悬停可查看对应测试和具体报错。')}</p>`;
 }
 
 /* ---------- footer ---------- */
-function renderFooter(M, E, K, spec, specPending) {
+function renderFooter(M, E, K, spec, specPending, v02) {
   $('#sa-footer').innerHTML = `<div class="sa-footer__inner">
   <div class="sa-footer__tags"><span class="sa-pill">${esc(E.release)}</span><span class="sa-pill">${esc(M.suite.id)}</span><span class="sa-pill">${esc(M.platform)}</span></div>
   <dl>
     <dt>数据更新</dt><dd>${esc(cst(E.updatedAt, { seconds: true }))}</dd>
-    <dt>评测基准</dt><dd>${esc(M.suite.id)}（${esc(M.suite.version)}）；${esc(E.v02.suiteId)} 为换算值*</dd>
+    <dt>评测基准</dt><dd>${esc(M.suite.id)}（${esc(M.suite.version)}，完整三轮官方实测）${v02 ? `；${esc(v02.suiteId)} 为换算值*` : ''}</dd>
     <dt>规范基线</dt><dd>${esc(spec)}${specPending ? '（候选，待最终确认）' : ''}</dd>
-    <dt>Commit</dt><dd>${esc(K.display)} <code>${esc(K.commit)}</code> · ${esc(K.kernelVersion)}</dd>
+    <dt>Commit</dt><dd>${esc(K.display)} <code>${esc(K.commit)}</code> · ${esc(K.kernelVersion)}${K.commitNote ? `（${esc(K.commitNote)}）` : ''}</dd>
     <dt>作者</dt><dd>ViudiraTech · Kernel Analysis (KA)</dd>
   </dl>
   <p>评测在 QEMU + KVM 虚拟环境中完成，每项三轮多数表决；分数只反映 StrictABI 当前覆盖的 Linux ABI 范围，不代表内核的全部能力。评测过程未修改被测内核源码。</p>
-  <p>${esc(E.v02.footnote)}</p>
+  ${v02 ? `<p>${esc(v02.footnote)}</p>` : ''}
 </div>`;
 }
 
@@ -735,7 +768,7 @@ function renderGates(targets, E, matrix) {
 }
 
 /* ---------- matrix ---------- */
-function renderMatrix(matrix, targets, excludedIds, flipIds, v02) {
+function renderMatrix(matrix, targets, excludedIds, flipIds, v02, M) {
   const root = $('#fig-matrix');
   const state = { dim: 'all', status: 'all', who: 'any', diverge: false, fails: false, q: '' };
   const keys = targets.map((t) => CSV_KEY[t.id]);
@@ -753,7 +786,7 @@ function renderMatrix(matrix, targets, excludedIds, flipIds, v02) {
   <thead><tr><th class="num">#</th><th>Test ID</th><th>维度</th><th>ABI</th><th>门禁 / 子集</th>${targets.map((t) => `<th>${esc(t.display)}</th>`).join('')}</tr></thead>
   <tbody id="m-body"></tbody>
 </table></div>
-<p class="sa-caption">TODO = Dimension B 尚未实现的 stub（计为 unsupported 并留在分母）；UNSUP = 该形态下无法执行（如 initramfs 中没有 systemd）。<span class="sa-flip">v0.2 ✓</span> 表示该 FAIL 在 ${esc(v02.suiteId)} uname 复测中已转为 PASS，表格本身仍保留 v0.1 正式结果。<code>c_systemd_failed_units</code> 在真实 Linux 上失败，已计入 baseline-excluded，不进入主指数。</p>`;
+<p class="sa-caption">TODO = Dimension B 尚未实现的 stub（计为 unsupported 并留在分母）${matrix.some((r) => r.todo !== 'true' && targets.some((t) => r[`${CSV_KEY[t.id]}_result`] === 'unsupported')) ? '；UNSUP = 该形态下无法执行（如 initramfs 中没有 systemd）' : ''}。${v02 ? `<span class="sa-flip">v0.2 ✓</span> 表示该 FAIL 在 ${esc(v02.suiteId)} uname 复测中已转为 PASS，表格本身仍保留 v0.1 正式结果。` : ''}${M.governance.baselineExcluded.map((x) => `<code>${esc(x.id)}</code>`).join('、')} 在真实 Linux 上失败，已计入 baseline-excluded，不进入主指数。</p>`;
 
   const body = root.querySelector('#m-body');
   const count = root.querySelector('#m-count');
@@ -864,7 +897,7 @@ function renderMethod(M, E, targets, matrix, ctx) {
   <h3 class="sa-h3" id="m-buckets">非主指数治理桶</h3>
   <table class="sa-kv"><tbody>
     <tr><th>testing 附加分</th><td>${testing.map((r) => `<code>${esc(r.id)}</code>`).join(' ')} · ${targets.map((t) => `${esc(t.display)} ${n2(t.testing.score)}（${t.testing.passed}/${t.testing.total}）`).join('，')}</td></tr>
-    <tr><th>baseline-excluded</th><td>${M.governance.baselineExcluded.map((x) => `<code>${esc(x.id)}</code>（${esc(x.reason)}）`).join('，')}：共享的 SpaceOS 定制 rootfs 含 <code>spaceos-modules.service</code>，在真实 Linux 上失败。</td></tr>
+    <tr><th>baseline-excluded</th><td>${M.governance.baselineExcluded.map((x) => `<code>${esc(x.id)}</code>（${esc(x.reason)}）`).join('，')}<br><span class="sa-muted">${esc(E.excludedNote)}</span></td></tr>
     <tr><th>unverified / spec-conflict / spec-unclear</th><td>${M.governance.unverified} / ${M.governance.specConflict} / ${M.governance.specUnclear}</td></tr>
     <tr><th>TODO stub（计入分母）</th><td>${todo.length} 项，均属 B 维度、对应 L4</td></tr>
   </tbody></table>

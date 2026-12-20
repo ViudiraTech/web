@@ -1084,5 +1084,11 @@
     "results/strictabi-spaceos-9-6.0-spk-2026-12-19.json",
     "results/strictabi-uinxed-kernel-1.0.0-alpha.1-2026-12-19.json",
     "results/matrix_2026-12-20.csv"
+  ],
+  "importArgs": [
+    "--date",
+    "2026-12-20",
+    "--prev",
+    "2026-12-19"
   ]
 }

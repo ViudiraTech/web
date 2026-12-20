@@ -637,5 +637,8 @@
     "锁定规范基线 Linux 6.12.123 LTS 仍为候选（spec_status = candidate_awaiting_confirmation）。",
     "L3 现行定义（Dimension D 移除后）与 c_systemd_udev 是否保留在 C 维度待确认。",
     "TODO stub 是否从相对归一化的分母中剔除待确认；当前按 unsupported 计入。"
-  ]
+  ],
+  "compareCaption": "括号内为相对分。SpaceOS-9 第 3 轮批次超时（前两轮 64/64，多数表决不受影响）；c_systemd_failed_units 在真实 Linux 上失败，已计入 baseline-excluded，不进入主指数。* v0.2 为换算值。",
+  "excludedNote": "共享的 SpaceOS 定制 rootfs 含 spaceos-modules.service，在真实 Linux 上失败。",
+  "evolutionTitle": "StrictABI-v0.1 相对总指数 · 2026-12-20 三次评测"
 }
