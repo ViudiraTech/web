@@ -1,6 +1,8 @@
 export const ROUTES = Object.freeze({
   home: '#/',
   projects: '#/projects',
+  'uinxed-kernel': '#/projects/uinxed-kernel',
+  'spaceos-9': '#/projects/spaceos-9',
   'glass-ui': '#/glass-ui',
   community: '#/community',
   activity: '#/activity',
@@ -64,4 +66,9 @@ export function canonicalSpaUrl(page) {
   const url = new URL('./index.html', location.href);
   url.hash = routeHref(page);
   return url;
+}
+
+// Detail pages live under 「项目」 in the navigation.
+export function navSection(page) {
+  return page === 'uinxed-kernel' || page === 'spaceos-9' ? 'projects' : page;
 }

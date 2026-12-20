@@ -2,9 +2,10 @@ import { icons } from '../utils/icons.js';
 import { liquidBottomTabs, bindLiquidBottomTabs } from './liquid-bottom-tabs.js';
 import { activateLiquidGlassElement, suspendLiquidGlassElement } from '../glass/liquid-glass.js';
 import { isSiteLiquidEnabled } from '../glass/site-preferences.js';
-import { routeHref } from '../router/routes.js';
+import { navSection, routeHref } from '../router/routes.js';
 import { liquidButton } from './liquid-button.js';
 import { glassSwitch } from './site-action.js';
+import { themeSwitch } from '../theme/theme.js';
 
 const links = [
   ['home', '首页'],
@@ -30,6 +31,7 @@ function mobileMenu(current, liquid) {
       <div class="glass-content mobile-menu__content">
         ${items}
         <a href="https://github.com/ViudiraTech" target="_blank" rel="noreferrer"><span>GitHub</span>${icons.external(15)}</a>
+        ${themeSwitch({ className: 'theme-switch--menu' })}
         ${glassSwitch({ className: 'glass-switch--menu' })}
       </div>
     </div>`;
@@ -45,6 +47,7 @@ function plainNavbar(current) {
         <nav class="site-header__links" aria-label="主导航">${items}</nav>
         <div class="site-header__tools">
           <a class="site-header__icon" href="https://github.com/ViudiraTech" target="_blank" rel="noreferrer" aria-label="ViudiraTech GitHub">${icons.github(18)}</a>
+          ${themeSwitch({ className: 'theme-switch--header' })}
           ${glassSwitch()}
           <button class="site-header__menu" type="button" aria-label="打开导航菜单" aria-expanded="false" data-menu-toggle>${icons.menu(20)}</button>
         </div>
@@ -81,6 +84,7 @@ function liquidNavbar(current) {
           indicatorPressedAlpha: 0.03,
           indicatorSurfaceFloorRatio: 0.60,
         })}
+        ${themeSwitch({ className: 'theme-switch--nav' })}
         ${glassSwitch({ className: 'glass-switch--nav' })}
         ${liquidButton({ label: icons.menu(20), preset: 'catalog-button-surface', className: 'catalog-icon-button nav-menu-btn', backdrop: 'ambient', inlineLive: true, attributes: 'aria-label="打开导航菜单" aria-expanded="false" data-menu-toggle data-glass-settings-scope="site"' })}
       </div>
@@ -89,6 +93,7 @@ function liquidNavbar(current) {
 }
 
 export function navbar(current = 'home') {
+  current = navSection(current);
   return isSiteLiquidEnabled() ? liquidNavbar(current) : plainNavbar(current);
 }
 
@@ -127,6 +132,7 @@ export function bindNavbar() {
 }
 
 export function syncMobileNavbar(current) {
+  current = navSection(current);
   document.querySelectorAll('[data-mobile-menu] [data-spa-route], .site-header__links [data-spa-route]').forEach((link) => {
     const active = link.dataset.spaRoute === current;
     link.classList.toggle('is-current', active);

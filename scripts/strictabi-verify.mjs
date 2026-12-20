@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+// Self-check for the KA StrictABI kernel pages.
+//
+//   node scripts/strictabi-verify.mjs                 # data-file consistency only
+//   node scripts/strictabi-verify.mjs --src ../UxABI  # also re-import and diff against raw results
+//
+// Checks that every number the editorial file repeats matches measured.json
+// and the 64-item matrix, that all timestamps carry +08:00, that the v0.2
+// projection is flagged as such, and that the retired "UxABI" name is absent.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseCsv } from '../src/strictabi/csv.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dataDir = path.join(root, 'public', 'data', 'strictabi');
+const args = process.argv.slice(2);
+const srcIdx = args.indexOf('--src');
+const src = srcIdx >= 0 ? args[srcIdx + 1] : null;
+
+const problems = [];
+const ok = [];
+const check = (cond, msg) => (cond ? ok.push(msg) : problems.push(msg));
+const eq = (a, b) => Math.abs(Number(a) - Number(b)) < 1e-9;
+
+const versions = JSON.parse(fs.readFileSync(path.join(dataDir, 'versions.json'), 'utf8'));
+check(versions.timezone === 'Asia/Shanghai', 'versions.json timezone is Asia/Shanghai');
+
+for (const rel of versions.releases) {
+  const M = JSON.parse(fs.readFileSync(path.join(dataDir, rel.measured), 'utf8'));
+  const E = JSON.parse(fs.readFileSync(path.join(dataDir, rel.editorial), 'utf8'));
+  const csvPath = path.join(dataDir, path.dirname(rel.measured), M.matrix.file);
+  const rows = parseCsv(fs.readFileSync(csvPath, 'utf8'));
+  const tag = `[${rel.id}]`;
+
+  check(M.release === rel.id && E.release === rel.id, `${tag} release ids agree`);
+  check(rel.updatedAt === E.updatedAt, `${tag} versions.json updatedAt equals editorial updatedAt`);
+  check(rows.length === M.matrix.rows && rows.length === 64, `${tag} matrix has ${rows.length} rows`);
+  check(M.suite.id === rel.suite, `${tag} suite id ${M.suite.id}`);
+
+  // Timestamps: every ISO time in the editorial file must be +08:00.
+  const times = JSON.stringify(E).match(/\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?[^"]*/g) || [];
+  check(times.length > 0 && times.every((t) => t.endsWith('+08:00')), `${tag} all ${times.length} editorial timestamps are +08:00`);
+  check(!/UxABI/.test(JSON.stringify(E) + JSON.stringify(M)), `${tag} no retired "UxABI" name in data`);
+
+  // Matrix ↔ measured: pass/fail/unsupported counts per target and dimension.
+  const key = { 'linux-baseline': 'baseline', 'spaceos-9': 'spaceos9', 'uinxed-kernel': 'uinxed' };
+  const excluded = new Set(M.governance.baselineExcluded.map((x) => x.id));
+  for (const [id, t] of Object.entries(M.targets)) {
+    for (const [dim, d] of Object.entries(t.dimensions)) {
+      const main = rows.filter((r) => r.dimension === dim && r.abi_level === 'stable' && !excluded.has(r.id));
+      const res = main.map((r) => r[`${key[id]}_result`]);
+      const pass = res.filter((x) => x === 'pass').length;
+      const fail = res.filter((x) => x === 'fail').length;
+      const uns = res.filter((x) => x === 'unsupported').length;
+      check(main.length === d.total && pass === d.passed && fail === d.failed && uns === d.unsupported, `${tag} ${id} ${dim}: CSV ${pass}/${fail}/${uns} of ${main.length} == measured ${d.passed}/${d.failed}/${d.unsupported} of ${d.total}`);
+      check(eq((d.passed / d.total) * 100, d.rawScore) || Math.abs((d.passed / d.total) * 100 - d.rawScore) < 0.006, `${tag} ${id} ${dim} raw score ${d.rawScore}`);
+    }
+    const idx = Object.values(t.dimensions).reduce((s, d) => s + d.score * d.weight, 0);
+    check(Math.abs(idx - t.index) < 0.006, `${tag} ${id} index ${t.index} == Σ score×weight (${idx.toFixed(3)})`);
+  }
+
+  // Editorial evolution points that claim to be current/history must match measured.
+  for (const p of E.evolution) {
+    if (p.source === 'current') {
+      const t = M.targets[p.target];
+      check(eq(t.index, p.index) && eq(t.rawIndex, p.rawIndex) && t.commit === p.commit && t.highestGate === p.gate, `${tag} evolution ${p.target} ${p.commit} current == measured`);
+    } else if (p.source === 'history') {
+      const t = M.history.targets[p.target];
+      check(eq(t.index, p.index) && eq(t.rawIndex, p.rawIndex) && t.commit === p.commit && t.highestGate === p.gate, `${tag} evolution ${p.target} ${p.commit} history == measured`);
+    } else {
+      check(p.source === 'report' && /FULL_REPORT_zh/.test(p.note), `${tag} evolution ${p.commit} is flagged as report-sourced`);
+    }
+  }
+
+  // v0.2 projection: flagged, uname-only delta, and A counts consistent.
+  check(E.v02.status === 'projected' && /\*/.test(E.v02.badge) && /尚未重跑/.test(E.v02.footnote), `${tag} v0.2 is labelled as a projection`);
+  for (const [id, v] of Object.entries(E.v02.targets)) {
+    const a = M.targets[id].dimensions.A;
+    const flips = E.v02.matrixFlip.filter((t) => rows.find((r) => r.id === t)[`${key[id]}_result`] !== 'pass').length;
+    check(v.A.passed === a.passed + flips && v.A.total === a.total, `${tag} v0.2 ${id} A ${v.A.passed}/${v.A.total} = v0.1 ${a.passed} + ${flips} uname flips`);
+    // Use the unrounded weighted sum; the published index is rounded.
+    const v01 = Object.values(M.targets[id].dimensions).reduce((sum, d) => sum + d.score * d.weight, 0);
+    const projected = v01 + (v.A.score - a.score) * a.weight;
+    check(Math.abs(projected - v.index) < 0.006, `${tag} v0.2 ${id} index ${v.index} == v0.1 index + ΔA×0.45 (${projected.toFixed(3)})`);
+  }
+
+  // SpaceOS-9 fix list sums to 100 on the v0.2 basis.
+  const sp = E.fixes['spaceos-9'];
+  const total = sp.items.reduce((s, x) => s + x.gain, 0);
+  check(Math.abs(E.v02.targets['spaceos-9'].index + total - 100) < 0.006, `${tag} SpaceOS-9 fixes ${total.toFixed(2)} lift 88.15 to 100.00`);
+  // Uinxed lmbench must stay "not measured", never 0.
+  check(M.targets['uinxed-kernel'].performance.lmbenchSyscallUs === null, `${tag} Uinxed-Kernel lmbench is null (not measured)`);
+  // Reboot/stress logs present for every target.
+  for (const [id, t] of Object.entries(M.targets)) {
+    check(t.reboot.length === 5, `${tag} ${id} has 5 reboot cycles`);
+    check(['cpu', 'vm', 'hdd', 'switch'].every((s) => t.stress[s].metrics.length > 0), `${tag} ${id} stress-ng metrics present`);
+  }
+
+  if (src) {
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'strictabi-import.mjs'), '--src', src, '--date', rel.id, '--prev', M.history?.fileDate || '', '--check'], { encoding: 'utf8' });
+    check(r.status === 0, `${tag} measured.json and CSV byte-identical to ${src} (${(r.stdout || r.stderr).trim()})`);
+  }
+}
+
+for (const m of ok) console.log(`✓ ${m}`);
+for (const m of problems) console.error(`✗ ${m}`);
+console.log(`\n${ok.length} passed, ${problems.length} failed`);
+process.exit(problems.length ? 1 : 0);

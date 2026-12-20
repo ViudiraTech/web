@@ -495,6 +495,23 @@ function setHref(image, url) {
   image.setAttributeNS(XLINK_NS, 'href', url);
 }
 
+// Editorial theme: the Catalog presets were authored for light surfaces.
+// Public-site glass follows html[data-theme]; the macOS / iOS simulators and
+// the Liquid UI Lab keep their authored materials.
+function themeSiteGlass(config, element) {
+  const preset = element.dataset.glassPreset || '';
+  if (/^(macos|ios)-/.test(preset)) return;
+  const site = element.classList.contains('site-liquid-action')
+    || element.classList.contains('readability-surface')
+    || Boolean(element.closest('[data-glass-settings-scope="site"]'));
+  if (!site) return;
+  const dark = document.documentElement.dataset.theme !== 'light';
+  const lum = String(config.surfaceRgb).split(/\s+/).map(Number).reduce((a, b) => a + b, 0) / 3;
+  if (dark && lum > 200) config.surfaceRgb = '16 17 19';
+  else if (dark && lum < 8) config.surfaceRgb = '255 255 255';
+  if (config.tintRgb === '201 100 66') config.tintRgb = dark ? '245 246 250' : '13 13 13';
+}
+
 class LiquidBackdrop {
   constructor(element, profile) {
     this.element = element;
@@ -505,6 +522,7 @@ class LiquidBackdrop {
       const alpha = Number(element.dataset.glassSurfaceAlpha);
       if (Number.isFinite(alpha)) this.config.surfaceAlpha = alpha;
     }
+    themeSiteGlass(this.config, element);
     this.surfaceOnly = element.dataset.glassSurfaceOnly === 'true';
     this.surfaceFloorRatio = clamp(Number(element.dataset.glassSurfaceFloorRatio || 0), 0, 1);
     this.siteSettingsScoped = element.dataset.glassSettingsScope === 'site' || Boolean(element.closest('[data-glass-settings-scope="site"]'));

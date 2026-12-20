@@ -15,7 +15,7 @@ export const FOCUS_AREAS = [
     id: 'kernel',
     title: '操作系统内核',
     copy: '从引导、内存管理、调度到文件系统与网络栈，按 UNIX 的方式从零实现，并兼容 Linux 用户态。',
-    repos: ['Uinxed-Kernel', 'SpaceKernel'],
+    repos: ['Uinxed-Kernel', 'SpaceOS-9'],
   },
   {
     id: 'language',
@@ -65,10 +65,10 @@ export const FEATURED_PROJECTS = [
     license: 'BSD-3-Clause',
   },
   {
-    name: 'SpaceKernel',
-    title: 'SpaceKernel',
-    tagline: '用 Rust 重新实现的多架构内核',
-    copy: 'Uinxed-Kernel 的 Rust 版本，面向 x86_64、aarch64 与 RISC-V 64，按“能编译、能启动、能测试”的阶段推进。',
+    name: 'SpaceOS-9',
+    title: 'SpaceOS-9',
+    tagline: '用 Rust 重新实现的多架构操作系统',
+    copy: 'SpaceKernel 内核驱动的前沿测试平台，面向 x86_64、AArch64 与 RISC-V 64；新子系统与 Linux ABI 能力先在这里跑通，再回流到 Uinxed-Kernel。',
     language: 'Rust',
   },
   {
@@ -116,7 +116,7 @@ export const STACK_LAYERS = [
   { label: '应用与工具', repos: ['Uinxed-Agent', 'Paizer-Open-source-instant-messenger', 'ModLoader', 'GPT-2.0-Model-Training-Kit'] },
   { label: '语言与工具链', repos: ['Uinx'] },
   { label: '模拟与教学', repos: ['PySpOS', 'Sim6502'] },
-  { label: '内核', repos: ['Uinxed-Kernel', 'SpaceKernel'] },
+  { label: '内核', repos: ['Uinxed-Kernel', 'SpaceOS-9'] },
   { label: '固件', repos: ['ApexBIOS'] },
 ];
 

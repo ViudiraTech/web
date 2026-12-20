@@ -28,9 +28,13 @@ function walk(dir) {
 }
 walk(path.join(root, 'src'));
 
+// In src/strictabi/ "TODO" is a benchmark status (Dimension B stubs counted as
+// unsupported), not a code placeholder, so only lorem ipsum is banned there.
+const strictabiDir = path.join(root, 'src', 'strictabi') + path.sep;
 for (const file of jsFiles) {
   const text = fs.readFileSync(file, 'utf8');
-  if (/\b(?:TODO|lorem ipsum)\b/i.test(text)) {
+  const banned = file.startsWith(strictabiDir) ? /\blorem ipsum\b/i : /\b(?:TODO|lorem ipsum)\b/i;
+  if (banned.test(text)) {
     console.error(`Forbidden placeholder marker in ${path.relative(root, file)}`);
     process.exit(1);
   }

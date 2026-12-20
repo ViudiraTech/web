@@ -1,0 +1,15 @@
+{
+  "schema": "ka-strictabi-versions/1",
+  "timezone": "Asia/Shanghai",
+  "default": "2026-12-20",
+  "releases": [
+    {
+      "id": "2026-12-20",
+      "label": "2026-12-20 · StrictABI-v0.1 正式三轮",
+      "updatedAt": "2026-12-20T17:13:51+08:00",
+      "suite": "StrictABI-v0.1",
+      "measured": "releases/2026-12-20/measured.json",
+      "editorial": "releases/2026-12-20/editorial.json"
+    }
+  ]
+}

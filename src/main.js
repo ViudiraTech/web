@@ -1,4 +1,7 @@
+import '@fontsource-variable/inter';
+import '@fontsource-variable/noto-sans-sc';
 import { navbar, bindNavbar, syncMobileNavbar } from './components/navbar.js';
+import { initTheme } from './theme/theme.js';
 import { bindLiquidBottomTabs, setLiquidBottomTabsSelected } from './components/liquid-bottom-tabs.js';
 import { hero } from './components/hero.js';
 import { projectExplorer } from './components/project-explorer.js';
@@ -30,7 +33,8 @@ import {
   destroyLiquidGlass,
   destroyLiquidGlassWithin,
 } from './glass/liquid-glass.js';
-import { pageFromLocation, pageFromHref, routeHref } from './router/routes.js';
+import { navSection, pageFromLocation, pageFromHref, routeHref } from './router/routes.js';
+import { KERNEL_PAGES, kernelPage, kernelPageForRepo, mountHomeStage, mountKernel } from './strictabi/shell.js';
 
 const app = document.querySelector('#app');
 let page = pageFromLocation();
@@ -42,6 +46,20 @@ let activeFilter = 'All';
 let drawerRepo = null;
 let previousFocus = null;
 let drawerTransitionCleanup = null;
+let routeCleanup = null;
+
+// Routes with their own long-lived work (canvas animation, observers) mount
+// after hydration and must be torn down before #main is replaced.
+function teardownRoute() {
+  routeCleanup?.();
+  routeCleanup = null;
+}
+
+function mountRoute(main) {
+  teardownRoute();
+  if (KERNEL_PAGES[page] && main) routeCleanup = mountKernel(main, page);
+  else if (page === 'home' && main) routeCleanup = mountHomeStage(main);
+}
 
 function stopDrawerTransitionWatch() {
   drawerTransitionCleanup?.();
@@ -86,6 +104,8 @@ let routeSerial = 0;
 const routeMeta = {
   home: ['ViudiraTech — 我们亲手构建系统', 'ViudiraTech 是由学生发起的独立开源技术社区，从零编写操作系统内核、系统编程语言、固件与开发者工具。'],
   projects: ['项目 — ViudiraTech', 'ViudiraTech 公开项目与 GitHub 仓库浏览。'],
+  'uinxed-kernel': ['Uinxed-Kernel — ViudiraTech', 'Uinxed-Kernel：ViudiraTech 社区驱动的 C 语言 x86-64 宏内核，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
+  'spaceos-9': ['SpaceOS-9 — ViudiraTech', 'SpaceOS-9（SpaceKernel）：ViudiraTech 的 Rust 多架构前沿测试平台，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
   'glass-ui': ['Liquid UI Lab — ViudiraTech', 'ViudiraTech Liquid UI Lab：Backdrop Catalog 风格 Liquid Glass 控件实验室。'],
   community: ['社区 — ViudiraTech', 'ViudiraTech 开源社区协作与参与方式。'],
   activity: ['动态 — ViudiraTech', 'ViudiraTech GitHub Public Events 开发动态。'],
@@ -123,6 +143,7 @@ function pageBody() {
   if (page === 'community') return `${pageIntro(pageIntros.community)}${community()}${joinSection()}`;
   if (page === 'activity') return `${pageIntro(pageIntros.activity)}${activitySection(activity, activityState)}`;
   if (page === 'about') return `${pageIntro(pageIntros.about)}${aboutCopy(repositories, repoState)}${joinSection()}`;
+  if (KERNEL_PAGES[page]) return kernelPage(page);
   if (page === 'glass-ui') return glassControlsLab();
   if (page === 'settings') return settingsPage();
   if (page === 'glass-test') return glassTest();
@@ -147,6 +168,7 @@ function updateMetadata() {
 }
 
 function mountShell() {
+  teardownRoute();
   app.innerHTML = `${navbar(page)}<main id="main" data-spa-view tabindex="-1"></main>${footer()}${drawerShell()}`;
   document.querySelector('#main').innerHTML = pageBody();
   bindNavbar();
@@ -166,6 +188,7 @@ async function activateShell() {
   bindLiquidButtons(document);
   if (page === 'glass-ui') bindGlassControls();
   if (page === 'settings') bindSettingsPage(document.querySelector('#main'));
+  mountRoute(document.querySelector('#main'));
   if (page === 'macos27') {
     bindMacos27Simulator(document.querySelector('[data-macos27-sim]'));
     bindIos27Simulator(document.querySelector('[data-ios27-sim]'));
@@ -181,6 +204,12 @@ async function remountForGlassMode() {
   const liquid = isSiteLiquidEnabled();
   if (liquid === mountedLiquid) return;
   mountedLiquid = liquid;
+  await remountShell();
+}
+
+// Glass lenses bake their surface tint at creation, so a theme change while
+// Liquid Glass is on rebuilds the shell with the new tints.
+async function remountShell() {
   const scrollY = window.scrollY;
   drawerRepo = null;
   stopDrawerTransitionWatch();
@@ -224,6 +253,20 @@ function bindProjectCards() {
     if (card.dataset.repoBound === '1') return;
     card.dataset.repoBound = '1';
     const known = () => repositories.some((repo) => repo.fullName === card.dataset.repo);
+    const kernel = kernelPageForRepo(card.dataset.repo);
+    if (kernel) {
+      // Uinxed-Kernel and SpaceOS-9 open their own intro + evaluation page.
+      const go = (event) => {
+        event.preventDefault();
+        navigateSpa(kernel, { syncHeader: true });
+      };
+      card.addEventListener('click', (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        go(event);
+      });
+      if (card.tagName !== 'A') card.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') go(event); });
+      return;
+    }
     // Featured cards are real links to GitHub; they only open the Drawer once
     // the repository metadata is loaded, so they still work without the API.
     card.addEventListener('click', (event) => {
@@ -281,6 +324,18 @@ function bindGlobalInteractions() {
     const next = !isSiteLiquidEnabled();
     document.querySelectorAll('[data-glass-switch]').forEach((node) => node.setAttribute('aria-checked', String(next)));
     setSiteGlassPreferences({ liquid: next });
+  });
+  window.addEventListener('sitetheme:change', () => {
+    // Kernel pages bake series colours into their SVG charts: re-render.
+    if (!isSiteLiquidEnabled()) {
+      if (KERNEL_PAGES[page]) renderCurrentViewWithoutTransition();
+      return;
+    }
+    clearTimeout(remountTimer);
+    remountTimer = window.setTimeout(() => {
+      remountTimer = 0;
+      remountShell();
+    }, 60);
   });
   window.addEventListener('siteglass:change', (event) => {
     if (Boolean(event.detail?.liquid) === mountedLiquid) return;
@@ -439,6 +494,7 @@ async function hydrateCurrentView(serial = routeSerial) {
   bindLiquidButtons(main);
   if (page === 'glass-ui') bindGlassControls();
   if (page === 'settings') bindSettingsPage(main);
+  mountRoute(main);
   if (page === 'macos27') {
     bindMacos27Simulator(main.querySelector('[data-macos27-sim]'));
     bindIos27Simulator(main.querySelector('[data-ios27-sim]'));
@@ -449,6 +505,7 @@ async function hydrateCurrentView(serial = routeSerial) {
 function renderCurrentViewWithoutTransition() {
   const main = document.querySelector('#main');
   if (!main) return;
+  teardownRoute();
   destroyLiquidButtonsWithin(main);
   destroyLiquidGlassWithin(main);
   main.innerHTML = pageBody();
@@ -471,12 +528,13 @@ async function navigateSpa(next, {
 
   if (syncHeader) {
     const tabs = document.querySelector('.site-nav__tabs[data-liquid-bottom-tabs]');
-    setLiquidBottomTabsSelected(tabs, next, { animate: true });
+    setLiquidBottomTabsSelected(tabs, navSection(next), { animate: true });
   }
 
   const main = document.querySelector('#main');
   const swap = () => {
     if (serial !== routeSerial || !main) return;
+    teardownRoute();
     destroyLiquidButtonsWithin(main);
     destroyLiquidGlassWithin(main);
     page = next;
@@ -544,6 +602,7 @@ function ensureDataForPage(target = page) {
 }
 
 async function boot() {
+  initTheme();
   if (!location.hash) history.replaceState({ page }, '', routeHref(page));
   mountedLiquid = getSiteGlassPreferences().liquid;
   mountShell();

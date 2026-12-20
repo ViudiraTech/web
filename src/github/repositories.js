@@ -3,6 +3,7 @@
 const KNOWN_CATEGORIES = {
   'Uinxed-Kernel': 'Kernel',
   SpaceKernel: 'Kernel',
+  'SpaceOS-9': 'Kernel',
   Uinx: 'Language',
   PySpOS: 'System',
   ApexBIOS: 'System',

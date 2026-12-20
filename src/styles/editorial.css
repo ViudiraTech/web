@@ -1,0 +1,451 @@
+/* ==========================================================================
+   Editorial theme (site-wide)
+   Dark editorial layout modelled on long-form product pages: black canvas,
+   neutral sans type (Inter + 思源黑体), pill actions, 1px hairline cards and a
+   1440px frame. Two palettes: html[data-theme="dark"] / html[data-theme="light"],
+   resolved from 跟随系统 / 浅色 / 深色 by src/theme/theme.js.
+   Chinese text follows W3C clreq: solid setting (no tracking), ~1.75 line
+   height, quarter-em Han/Latin spacing via text-autospace.
+   ========================================================================== */
+
+:root {
+  --font-sans: 'Inter Variable', 'Noto Sans SC Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  /* Headings are sans in the editorial style; the variable name is kept so
+     existing rules pick it up. */
+  --font-serif: var(--font-sans);
+  --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --max: 1376px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}
+
+html[data-theme='dark'] {
+  --surface: #000;
+  --surface-strong: #121314;
+  --surface-raised: #0a0b0c;
+  --surface-elevated: rgba(12, 13, 14, 0.88);
+  --surface-dark: #000;
+  --text-primary: #fff;
+  --text-secondary: #b4b6ba;
+  --text-tertiary: #8a8c90;
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --accent: #fff;
+  --accent-strong: #fff;
+  --accent-soft: rgba(255, 255, 255, 0.1);
+  --clay: #f2d98a;
+  --warm: #f2d98a;
+  --code: #9ec1ff;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.6);
+  --header-bg: rgba(0, 0, 0, 0.82);
+  --hover-fill: rgba(255, 255, 255, 0.06);
+  --pill-bg: #fff;
+  --pill-fg: #000;
+  --pill-hover: #e6e6e6;
+  color-scheme: dark;
+}
+
+html[data-theme='light'] {
+  --surface: #fff;
+  --surface-strong: #f4f4f5;
+  --surface-raised: #fff;
+  --surface-elevated: rgba(255, 255, 255, 0.9);
+  --surface-dark: #0d0d0d;
+  --text-primary: #0d0d0d;
+  --text-secondary: #55575c;
+  --text-tertiary: #7d8086;
+  --border-subtle: rgba(0, 0, 0, 0.1);
+  --border-strong: rgba(0, 0, 0, 0.18);
+  --accent: #0d0d0d;
+  --accent-strong: #000;
+  --accent-soft: rgba(0, 0, 0, 0.06);
+  --clay: #b8802b;
+  --warm: #b8802b;
+  --code: #2c67c5;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.07);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.12);
+  --header-bg: rgba(255, 255, 255, 0.86);
+  --hover-fill: rgba(0, 0, 0, 0.04);
+  --pill-bg: #0d0d0d;
+  --pill-fg: #fff;
+  --pill-hover: #2b2b2b;
+  color-scheme: light;
+}
+
+/* ---------- Type ---------- */
+body {
+  font-family: var(--font-sans);
+  line-height: 1.75;
+  letter-spacing: 0;
+  text-autospace: normal;
+  font-feature-settings: 'cv11', 'ss01';
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  color: var(--text-tertiary);
+}
+.brand span {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.skip-link {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+::selection {
+  background: rgba(122, 165, 245, 0.35);
+}
+
+/* ---------- Frame ---------- */
+.container {
+  width: min(calc(100% - 64px), var(--max));
+}
+@media (max-width: 640px) {
+  .container {
+    width: calc(100% - 40px);
+  }
+}
+
+/* ---------- Header ---------- */
+.site-header {
+  background: var(--header-bg);
+}
+.site-header__link:hover,
+.site-header__icon:hover {
+  background: var(--hover-fill);
+}
+.site-header__link {
+  border-radius: 999px;
+  font-size: 0.875rem;
+}
+
+/* ---------- Actions ---------- */
+.btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+}
+.btn--primary {
+  background: var(--pill-bg);
+  color: var(--pill-fg);
+}
+.btn--primary:hover {
+  background: var(--pill-hover);
+}
+.btn--secondary {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.btn--secondary:hover {
+  background: var(--border-subtle);
+}
+.btn--compact {
+  height: 34px;
+  border-radius: 999px;
+}
+.icon-button {
+  border-radius: 999px;
+}
+.inline-link {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+}
+.inline-link:hover {
+  color: var(--text-primary);
+  text-decoration-color: currentColor;
+}
+.chip {
+  background: var(--accent-soft);
+}
+
+/* ---------- Switches ---------- */
+.glass-switch__track {
+  background: var(--border-strong);
+}
+.glass-switch[aria-checked='true'] .glass-switch__track {
+  background: var(--text-primary);
+}
+.glass-switch[aria-checked='true'] .glass-switch__thumb {
+  background: var(--surface);
+}
+.theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.theme-switch__opt {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.theme-switch__opt:hover {
+  color: var(--text-primary);
+}
+.theme-switch__opt[aria-checked='true'] {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+.theme-switch__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.theme-switch--menu {
+  display: flex;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px;
+}
+.theme-switch--menu .theme-switch__opt {
+  flex: 1;
+  display: inline-flex;
+  gap: 6px;
+  width: auto;
+  height: 40px;
+  font-size: 0.875rem;
+}
+.theme-switch--menu .theme-switch__label {
+  position: static;
+  width: auto;
+  height: auto;
+  clip: auto;
+}
+
+/* ---------- Cards & lists ---------- */
+.focus-card,
+.feature-card,
+.project-card,
+.way-card,
+.principle,
+.start-item,
+.member,
+.stack__layer {
+  border-radius: 12px;
+}
+.feature-card--flagship {
+  background: var(--surface-strong);
+}
+.stat strong,
+.start-item strong {
+  font-family: var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.stats {
+  border-radius: 12px;
+}
+.activity-item:hover {
+  background: var(--hover-fill);
+}
+.activity-item__type {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+.stack__layer:nth-child(5) {
+  background: var(--surface-strong);
+  border: 1px solid var(--border-strong);
+}
+.stack__layer:nth-child(5) .stack__label {
+  color: var(--text-secondary);
+}
+.stack__layer:nth-child(5) .stack__repo {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+.stack__repo:hover {
+  border-color: var(--text-primary);
+}
+.motto {
+  font-style: normal;
+  border-left-color: var(--text-primary);
+}
+.cta-band {
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle);
+}
+.filter-chip[aria-pressed='true'] span {
+  color: inherit;
+  opacity: 0.7;
+}
+html[data-site-glass='off'] .project-toolbar {
+  background: var(--header-bg);
+}
+.drawer-backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+/* Kernel cards in 「项目」 open their own page. */
+.project-card[data-repo$='/Uinxed-Kernel'],
+.project-card[data-repo$='/SpaceOS-9'] {
+  border-color: var(--border-strong);
+}
+
+/* ---------- Section rhythm ---------- */
+.section-heading h2,
+.about-strip__copy h2 {
+  font-size: clamp(1.75rem, 1.2vw + 1.2rem, 2.75rem);
+}
+.page-intro h1 {
+  font-size: clamp(2.25rem, 2vw + 1.4rem, 4rem);
+  line-height: 1.15;
+}
+.page-intro__copy,
+.hero-lead {
+  line-height: 1.8;
+}
+
+/* ---------- Homepage stage ---------- */
+.hero.hero--stage {
+  padding: var(--header-h) 0 72px;
+}
+.hero--stage .sa-hero {
+  --sa-gutter: 32px;
+  --sa-container: 1440px;
+  --sa-inset: max(var(--sa-gutter), calc((100% - var(--sa-container)) / 2 + var(--sa-gutter)));
+  position: relative;
+  height: clamp(460px, 68vh, 680px);
+  margin-bottom: 56px;
+  overflow: hidden;
+  color: #fff;
+  color-scheme: dark;
+}
+.hero--stage .sa-hero__title--links {
+  pointer-events: none;
+}
+.hero--stage .sa-hero__title--links a {
+  pointer-events: auto;
+  color: #f5f6fb;
+  text-decoration: none;
+  transition: opacity 0.2s ease;
+}
+.hero--stage .sa-hero__title--links a:hover {
+  opacity: 0.8;
+}
+.hero--stage .hero-intro {
+  max-width: 760px;
+  margin: 0 auto;
+  text-align: center;
+}
+.hero--stage .hero__title {
+  font-size: clamp(2.25rem, 2.4vw + 1.2rem, 4rem);
+  line-height: 1.15;
+}
+.hero--stage .hero-lead {
+  max-width: 40em;
+  margin-inline: auto;
+}
+.hero--stage .button-row {
+  justify-content: center;
+}
+
+/* ---------- Footer ---------- */
+.footer {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ---------- Backdrop ---------- */
+html[data-theme='dark'] .ambient {
+  background-color: #000;
+}
+html[data-theme='dark'][data-site-glass='on'] .ambient {
+  /* Something for the lenses to refract: a deep teal/amber night sky. */
+  background-image: radial-gradient(60% 50% at 18% 12%, rgba(242, 217, 138, 0.16), transparent 70%),
+    radial-gradient(55% 55% at 85% 30%, rgba(122, 165, 245, 0.2), transparent 70%),
+    radial-gradient(80% 60% at 50% 100%, rgba(16, 34, 44, 0.9), transparent 75%),
+    linear-gradient(180deg, #05090c 0%, #000 100%);
+}
+html[data-theme='dark'] .ambient__mesh--a {
+  background: radial-gradient(circle, rgba(242, 217, 138, 0.14) 0%, rgba(242, 217, 138, 0.05) 34%, transparent 70%);
+}
+html[data-theme='dark'] .ambient__mesh--b {
+  background: radial-gradient(circle, rgba(122, 165, 245, 0.16) 0%, rgba(122, 165, 245, 0.06) 36%, transparent 72%);
+}
+html[data-theme='light'][data-site-glass='on'] .ambient {
+  background-image: radial-gradient(60% 50% at 18% 12%, rgba(184, 128, 43, 0.14), transparent 70%),
+    radial-gradient(55% 55% at 85% 30%, rgba(44, 103, 197, 0.14), transparent 70%), linear-gradient(180deg, #fafafa, #f2f3f5);
+}
+
+/* ---------- Liquid Glass surfaces per theme ---------- */
+html[data-theme='dark'][data-site-glass='on'] .footer {
+  background: rgba(0, 0, 0, 0.55);
+}
+html[data-theme='dark'][data-site-glass='on'] .feature-card--flagship {
+  background: rgba(18, 19, 20, 0.66);
+}
+html[data-theme='dark'][data-site-glass='on'] .stat {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+html[data-theme='dark'][data-site-glass='on'] .stack__layer:nth-child(5) {
+  background: rgba(18, 19, 20, 0.82);
+}
+html[data-theme='dark'][data-site-glass='on'] .activity-list {
+  border-top-color: var(--border-subtle);
+}
+html[data-theme='dark'][data-site-glass='on'] .activity-item {
+  border-bottom-color: var(--border-subtle);
+}
+html[data-theme='dark'][data-site-glass='on'] .activity-item:hover,
+html[data-theme='dark'][data-site-glass='on'] .mobile-menu a:hover,
+html[data-theme='dark'][data-site-glass='on'] .mobile-menu a.is-current {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-theme='dark'][data-site-glass='on'] .about-strip,
+html[data-theme='dark'][data-site-glass='on'] .glass-switch--menu {
+  border-top-color: var(--border-subtle);
+}
+html[data-site-glass='on'] .site-liquid-action.catalog-button--tinted,
+html[data-site-glass='on'] .site-liquid-action.catalog-button--tinted * {
+  color: var(--pill-fg);
+}
+html[data-site-glass='on'] .site-liquid-action.catalog-button--tinted:not(.liquid-live):not(.liquid-button-anchor) {
+  background: var(--pill-bg);
+}
+html[data-theme='dark'][data-site-glass='on'] .site-liquid-action:not(.catalog-button--tinted):not(.liquid-live):not(.liquid-button-anchor) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The mark is drawn for light paper; invert it on the dark canvas while
+   keeping the accent stroke's hue. */
+html[data-theme='dark'] .brand img,
+html[data-theme='dark'] .footer-brand img {
+  filter: invert(1) hue-rotate(180deg);
+}
+.project-card__kernel {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}

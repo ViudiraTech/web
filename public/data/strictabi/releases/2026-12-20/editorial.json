@@ -1,0 +1,619 @@
+{
+  "schema": "ka-strictabi-editorial/1",
+  "release": "2026-12-20",
+  "note": "Hand-curated narrative for the KA StrictABI page. Every number here is copied from results/FULL_REPORT_zh.md or SUMMARY_zh.md and is cross-checked against measured.json by scripts/strictabi-verify.mjs. All times are Asia/Shanghai (UTC+08:00).",
+  "timezone": "Asia/Shanghai",
+  "updatedAt": "2026-12-20T17:13:51+08:00",
+  "updatedAtNote": "最后一份官方结果（Uinxed-Kernel 第二轮）完成时间",
+  "reportRevisedAt": "2026-12-20T17:54:19+08:00",
+  "pagePublishedAt": "2026-12-20T18:12:41+08:00",
+  "hostClockNote": "测试宿主机时区为 America/Los_Angeles (PST, UTC-08:00)，因此原始文件名中的 2026-12-19 / 2026-12-20 是宿主机本地日期；按中国时间，两轮跑分都发生在 2026-12-20。后续运行已默认使用 Asia/Shanghai。",
+  "order": [
+    "linux-baseline",
+    "spaceos-9",
+    "uinxed-kernel"
+  ],
+  "rounds": [
+    {
+      "id": "diag",
+      "label": "首轮诊断",
+      "short": "诊断",
+      "date": "2026-12-20",
+      "start": null,
+      "end": null,
+      "fileDate": "2026-12-19",
+      "note": "仅 SpaceOS-9 参与；报告未记录具体时刻"
+    },
+    {
+      "id": "r1",
+      "label": "第一轮",
+      "short": "第一轮",
+      "date": "2026-12-20",
+      "start": "2026-12-20T14:45:00+08:00",
+      "end": "2026-12-20T15:08:00+08:00",
+      "fileDate": "2026-12-19"
+    },
+    {
+      "id": "r2",
+      "label": "第二轮（当前正式）",
+      "short": "第二轮",
+      "date": "2026-12-20",
+      "start": "2026-12-20T16:58:00+08:00",
+      "end": "2026-12-20T17:13:00+08:00",
+      "fileDate": "2026-12-20"
+    }
+  ],
+  "targets": {
+    "linux-baseline": {
+      "display": "linux-baseline",
+      "short": "Linux 基线",
+      "kind": "baseline",
+      "color": "#9a9a9a",
+      "marker": "circle",
+      "role": "参照系：真实 Linux 内核在同一 rootfs 与 QEMU 参数下的表现，所有相对分以它为 100。",
+      "versionLabel": "7.3.8+deb14-amd64",
+      "commitLabel": "debian-host-kernel",
+      "runForm": "Debian rootfs + systemd",
+      "batches": [
+        64,
+        64,
+        64
+      ],
+      "batchNote": "第二轮 3/3 批次全部解析 64/64；首轮 INFO 查询未命中，内核版本回退为配置值 7.3.8+deb14-amd64。",
+      "colorLight": "#8a8c90"
+    },
+    "spaceos-9": {
+      "display": "SpaceOS-9",
+      "aka": "SpaceKernel",
+      "short": "SpaceOS-9",
+      "kind": "kernel",
+      "color": "#7aa5f5",
+      "marker": "diamond",
+      "role": "前沿测试平台",
+      "versionLabel": "6.0-spk",
+      "commitLabel": "872d5ca",
+      "branch": "develop",
+      "commitTime": "2026-12-20T16:28:40+08:00",
+      "uname": "SpaceKernel 6.0-spk x86_64",
+      "runForm": "Debian rootfs + systemd",
+      "repo": "https://github.com/ViudiraTech/SpaceOS-9",
+      "batches": [
+        64,
+        64,
+        0
+      ],
+      "batchNote": "第 3 轮在发送 B\\n 后 300s 无输出超时（parsed=0）；第 1、2 轮均完整解析 64/64，三选二多数表决不受影响。矩阵 diag 中的 missing_or_hung_after_prior_test 即来自这一轮。",
+      "colorLight": "#2c67c5"
+    },
+    "uinxed-kernel": {
+      "display": "Uinxed-Kernel",
+      "short": "Uinxed",
+      "kind": "kernel",
+      "color": "#f2d98a",
+      "marker": "star",
+      "role": "社区旗舰",
+      "versionLabel": "1.0.0-alpha.1",
+      "commitLabel": "e2d9ba87",
+      "branch": "develop",
+      "uname": "Uinxed 1.0.0-alpha.1 x86_64",
+      "runForm": "initramfs 静态 /init",
+      "repo": "https://github.com/ViudiraTech/Uinxed-Kernel",
+      "batches": [
+        64,
+        64,
+        64
+      ],
+      "batchNote": "评测器 strictabi-exec 修复有界回收后，3/3 批次全部解析 64/64（第一轮为 3/3 × 63/64）。",
+      "colorLight": "#b8802b"
+    }
+  },
+  "kernels": [
+    {
+      "id": "uinxed-kernel",
+      "eyebrow": "社区旗舰 · C",
+      "title": "Uinxed-Kernel",
+      "lede": "Uinxed 是 ViudiraTech 社区一起从零写的操作系统内核，用 C 语言编写，目标是像 Linux 一样运行现成的程序。它是社区对外的门面：在研究平台上验证过的新技术，成熟后都会汇入这里。",
+      "facts": [
+        [
+          "定位",
+          "社区驱动的旗舰内核；在 SpaceOS-9 上跑通的技术，成熟后由 Uinxed 吸收落地"
+        ],
+        [
+          "技术栈",
+          "C · Limine（UEFI / Legacy）· SMP · EEVDF 调度 · 统一页缓存与 swap · VFS（tmpfs / procfs / sysfs / ext2–4 / FAT / NTFS / ISO 9660）· 自研 TCP/IP 栈 · Apache-2.0"
+        ],
+        [
+          "被测版本",
+          "1.0.0-alpha.1 · develop @ e2d9ba87 · uname = Uinxed 1.0.0-alpha.1 x86_64"
+        ],
+        [
+          "评测形态",
+          "initramfs 静态 /init 作为 PID 1，未挂载 ext4 运行 Debian systemd。因此 C 维度记 0/3，lmbench 因缺少 libc.so.6 动态运行环境未测。"
+        ]
+      ],
+      "formNote": "官方 README 提到开发镜像已可引导 Alpine Linux 3.23 并进入 Xfce 桌面；本次 KA 评测只覆盖 initramfs 形态，不代表其完整用户态能力。",
+      "highlights": [
+        "启动到 Agent 就绪 2195.19 ms（基线的 0.0587×），5 次连续重启稳定在 2054.03–2076.17 ms",
+        "三个批次全部解析 64/64，Panic / Oops / Lockup / OOM 均为 0",
+        "A 维度 25/31（80.65）；stress-ng switch 单轮 74,967,413 bogo ops"
+      ],
+      "limits": [
+        "b_futex 三轮均 15s 超时（rc=124）",
+        "e_stress_hdd 三轮必现失败（exit 2）",
+        "b_epoll 未校验非法 flag；io_uring 返回 ENOSYS",
+        "缺 /sys/devices/system/cpu/online；根目录 getdents64 缺少 \".\""
+      ],
+      "next": "按下方待修清单逐项修复，并切换到 ext4 rootfs + systemd 形态，让 C 维度与 lmbench 能被真实测到。",
+      "route": "#/projects/uinxed-kernel",
+      "headline": "社区一起打磨的旗舰内核",
+      "card": "C 语言宏内核，社区的门面",
+      "compareLabel": "社区旗舰 Uinxed-Kernel",
+      "gapNote": "C 维度的 0/3 主要来自评测形态：本次以 initramfs 静态 /init 启动，没有运行 systemd；lmbench 也因缺少 libc.so.6 未测。切换到 ext4 rootfs + systemd 后这两处才能被真实测到。",
+      "plainGap": "差距主要来自两处：这次 Uinxed 以精简的 initramfs 环境启动，没有运行 systemd，所以“系统服务”一项记为 0；另外 io_uring、跨进程 futex 等接口还没有实现。",
+      "plainEvolution": "当天两轮评测里，Uinxed 的分数都是 66.79。第二轮的变化来自评测工具本身：我们修好了一个会让测试卡住的问题，现在每一轮都能完整跑完全部 64 项。",
+      "plainFixes": "下面是这次评测里实际看到的问题，以及 Linux 规范要求的行为。"
+    },
+    {
+      "id": "spaceos-9",
+      "eyebrow": "前沿测试平台 · Rust",
+      "title": "SpaceOS-9",
+      "titleAka": "SpaceKernel",
+      "lede": "SpaceOS-9 用 Rust 重新实现了 Uinxed 的思路，同时面向 x86_64、AArch64 和 RISC-V 三种架构。它是我们的研究平台：新的子系统和接口先在这里跑通，再交给 Uinxed。",
+      "facts": [
+        [
+          "定位",
+          "前沿测试平台；与 Uinxed-Kernel 互为补充，不分高下"
+        ],
+        [
+          "技术栈",
+          "Rust（soft-float，默认不依赖 FP/SIMD）· Limine / UEFI · ACPI 与 Device Tree · KASLR · EEVDF · VFS / devtmpfs / sysfs / procfs · DRM/KMS（VirtIO GPU 2D / VirGL / Venus）· ALSA 兼容音频 · 源码公开，未附开源许可证"
+        ],
+        [
+          "被测版本",
+          "6.0-spk · develop @ 872d5ca（提交于 2026-12-20 16:28:40 +08:00）· uname = SpaceKernel 6.0-spk x86_64"
+        ],
+        [
+          "评测形态",
+          "从共享的 Debian ext4 rootfs 启动，systemd 作为 PID 1，可完整进入 multi-user.target。"
+        ]
+      ],
+      "formNote": "",
+      "highlights": [
+        "同一天内由内核修复推动 10.00 → 74.84 → 85.24（PT_GNU_RELRO、CAP_SETUID、inotify、FIONREAD、truncate、memfd）",
+        "C 维度 3/3、E 维度 5/5，failed_units = 0",
+        "lmbench syscall 0.324 us（基线的 0.5727×），启动到 Agent 就绪 10122.4 ms"
+      ],
+      "limits": [
+        "A 维度剩 5 项：uname 品牌名断言 ×2（v0.2 已转 PASS）、pread64 负偏移、syscall 槽位 180/185、pipe2(O_DIRECT)",
+        "B 维度剩 3 项：跨进程共享 futex、pipe2(O_DIRECT)、/sys/block",
+        "第 3 轮批次超时（前两轮 64/64，多数表决未受影响）"
+      ],
+      "next": "按 StrictABI-v0.2 口径还剩 5 处 / 6 项即可到 100.00；其中修完 a_pread_iov 即可解锁 L3。",
+      "route": "#/projects/spaceos-9",
+      "headline": "新能力，先在这里跑通",
+      "card": "Rust 多架构系统，前沿测试平台",
+      "compareLabel": "我们的研究平台 SpaceKernel（SpaceOS-9）",
+      "gapNote": "SpaceOS-9 从 Debian rootfs 启动 systemd，C 维度与 lmbench 都被完整测到；剩余差距集中在 A、B 两个维度。",
+      "plainGap": "它已经能完整启动 Debian 的 systemd，剩下的差距集中在少数接口细节上，比如读文件时对非法偏移量的检查、/sys/block 目录和跨进程 futex。",
+      "plainEvolution": "同一天里，SpaceOS-9 的分数从 10 分升到 74.84，再到 85.24。每一步都来自内核本身的修复，而不是调整评测规则。",
+      "plainFixes": "按评测规则的最新口径，SpaceOS-9 还差 5 处修复就能追平 Linux。我们按收益从高到低排好了顺序。"
+    }
+  ],
+  "v02": {
+    "suiteId": "StrictABI-v0.2",
+    "version": "0.2.0",
+    "status": "projected",
+    "badge": "换算值*",
+    "change": "a_uname 与 a_ltp_uname01 去掉 strcmp(sysname, \"Linux\") == 0 品牌名断言，只保留 uname(2) 的 ABI 契约：65 字节字段布局、返回 0、sysname / release / machine 非空且以 NUL 结尾、传 NULL 返回 EFAULT (14)。",
+    "footnote": "* v0.2 当前为“其余项沿用 v0.1（2026-12-20 正式结果）+ uname 针对性复测”的换算值，尚未重跑完整 v0.2 三轮全量；v0.1 与 v0.2 不混算。",
+    "retest": {
+      "linux-baseline": "PASS uname=Linux 7.3.8+deb14-amd64 x86_64",
+      "spaceos-9": "PASS uname=SpaceKernel 6.0-spk x86_64",
+      "uinxed-kernel": "PASS uname=Uinxed 1.0.0-alpha.1 x86_64"
+    },
+    "targets": {
+      "linux-baseline": {
+        "index": 100.0,
+        "A": {
+          "passed": 31,
+          "total": 31,
+          "score": 100.0
+        }
+      },
+      "spaceos-9": {
+        "index": 88.15,
+        "A": {
+          "passed": 28,
+          "total": 31,
+          "score": 90.32
+        }
+      },
+      "uinxed-kernel": {
+        "index": 69.69,
+        "A": {
+          "passed": 27,
+          "total": 31,
+          "score": 87.1
+        }
+      }
+    },
+    "matrixFlip": [
+      "a_uname",
+      "a_ltp_uname01"
+    ]
+  },
+  "evolution": [
+    {
+      "round": "diag",
+      "target": "spaceos-9",
+      "commit": "118fc99-dirty",
+      "index": 10.0,
+      "rawIndex": 10.0,
+      "gate": "L0",
+      "time": null,
+      "source": "report",
+      "note": "静态 glibc 2.43 的 PT_GNU_RELRO 被提前设为只读，启动即 #PF（128 次崩溃）。该轮原始 JSON 已被下一轮覆盖，数值取自 FULL_REPORT_zh.md §2。"
+    },
+    {
+      "round": "r1",
+      "target": "spaceos-9",
+      "commit": "8f5c3d7-dirty",
+      "index": 74.84,
+      "rawIndex": 67.01,
+      "gate": "L1",
+      "time": "2026-12-20T14:54:00+08:00",
+      "source": "history",
+      "note": "内核修复 PT_GNU_RELRO 与 CAP_SETUID，3/3 轮 64/64。"
+    },
+    {
+      "round": "r2",
+      "target": "spaceos-9",
+      "commit": "872d5ca",
+      "index": 85.24,
+      "rawIndex": 74.48,
+      "gate": "L1",
+      "time": "2026-12-20T17:10:21+08:00",
+      "source": "current",
+      "note": "内核修复 inotify、FIONREAD、truncate、memfd，+5 项转 PASS。"
+    },
+    {
+      "round": "r1",
+      "target": "uinxed-kernel",
+      "commit": "e2d9ba87",
+      "index": 66.79,
+      "rawIndex": 57.99,
+      "gate": "L1",
+      "time": "2026-12-20T15:04:00+08:00",
+      "source": "history",
+      "note": "3/3 轮 parsed=63：b_futex 挂死，阻塞评测器的 waitpid。"
+    },
+    {
+      "round": "r2",
+      "target": "uinxed-kernel",
+      "commit": "e2d9ba87",
+      "index": 66.79,
+      "rawIndex": 57.99,
+      "gate": "L1",
+      "time": "2026-12-20T17:13:51+08:00",
+      "source": "current",
+      "note": "评测器 strictabi-exec 改为有界回收后 3/3 轮 64/64；内核代码与分数均未变化，b_futex 如实记为 rc=124。"
+    },
+    {
+      "round": "r1",
+      "target": "linux-baseline",
+      "commit": "debian-host-kernel",
+      "index": 100.0,
+      "rawIndex": 86.3,
+      "gate": "L2",
+      "time": "2026-12-20T14:45:00+08:00",
+      "source": "history",
+      "note": "批次 2/3 超时重启，多数表决 100.00。"
+    },
+    {
+      "round": "r2",
+      "target": "linux-baseline",
+      "commit": "debian-host-kernel",
+      "index": 100.0,
+      "rawIndex": 86.3,
+      "gate": "L2",
+      "time": "2026-12-20T17:01:35+08:00",
+      "source": "current",
+      "note": "3/3 轮全部 64/64。"
+    }
+  ],
+  "newlyPassed": {
+    "target": "spaceos-9",
+    "from": "8f5c3d7-dirty",
+    "to": "872d5ca",
+    "tests": [
+      "a_truncate_statfs",
+      "a_ltp_inotify01",
+      "b_inotify",
+      "b_memfd",
+      "b_ioctl_basic"
+    ]
+  },
+  "fixes": {
+    "spaceos-9": {
+      "title": "SpaceOS-9 到 100.00：剩 5 处 / 6 项",
+      "basis": "StrictABI-v0.2 换算口径（88.15*）",
+      "total": "+11.85 → 88.15 + 11.85 = 100.00",
+      "footnote": "L4 对应的 9 个隔离 / 文件系统项目前是 TODO stub，暂不阻断本版满分。",
+      "items": [
+        {
+          "priority": 1,
+          "fix": "pread64 负偏移校验",
+          "tests": [
+            "a_pread_iov"
+          ],
+          "error": "pread64(-1) 返回 0（errno=0）",
+          "spec": "offset < 0 时返回 -1 / EINVAL (22)",
+          "gain": 1.45,
+          "unlock": "修完即解锁 L3"
+        },
+        {
+          "priority": 2,
+          "fix": "暴露 /sys/block",
+          "tests": [
+            "b_sysfs_nodes"
+          ],
+          "error": "missing sysfs dir: /sys/block",
+          "spec": "提供 /sys/block 目录及块设备条目",
+          "gain": 2.5
+        },
+        {
+          "priority": 3,
+          "fix": "pipe2(O_DIRECT)",
+          "tests": [
+            "a_ltp_pipe2_01",
+            "b_pipe2"
+          ],
+          "error": "返回 EINVAL (22)",
+          "spec": "支持 O_DIRECT 数据包模式管道",
+          "gain": 3.95
+        },
+        {
+          "priority": 4,
+          "fix": "跨进程共享 futex",
+          "tests": [
+            "b_futex"
+          ],
+          "error": "ETIMEDOUT (110)",
+          "spec": "非 *_PRIVATE futex 按物理页 / backing + offset 建立 waitqueue key",
+          "gain": 2.5
+        },
+        {
+          "priority": 5,
+          "fix": "补齐最后 5 个 syscall 槽位",
+          "tests": [
+            "a_syscall_table_probe"
+          ],
+          "error": "180/185",
+          "spec": "78 getdents · 277 sync_file_range · 299 recvmmsg · 438 pidfd_getfd · 462 mseal",
+          "gain": 1.45
+        }
+      ]
+    },
+    "uinxed-kernel": {
+      "title": "Uinxed-Kernel 主要待修项",
+      "basis": "StrictABI-v0.1 正式结果（e2d9ba87）",
+      "footnote": "报告未给出 Uinxed-Kernel 逐项预计加分，此处只列错误与规范要求，不做换算。另有 a_pread_iov、a_ltp_pipe2_01 / b_pipe2 与 SpaceOS-9 同源。",
+      "items": [
+        {
+          "fix": "b_futex 挂死",
+          "tests": [
+            "b_futex"
+          ],
+          "error": "3/3 均 timeout_after_15s，rc=124",
+          "spec": "FUTEX_WAIT / FUTEX_WAKE 按 futex(2) 返回 0、EAGAIN 或 EINTR"
+        },
+        {
+          "fix": "e_stress_hdd 必现失败",
+          "tests": [
+            "e_stress_hdd"
+          ],
+          "error": "open 临时文件 errno=2，rmdir errno=39，exit 2（汇总报告判断为 tmpfs / pagecache 偏移下溢）",
+          "spec": "stress-ng hdd 15s 内完成读写与清理"
+        },
+        {
+          "fix": "epoll_create1 非法 flag",
+          "tests": [
+            "b_epoll"
+          ],
+          "error": "epoll_create1(0x12345) 返回 fd=5",
+          "spec": "未知 flag 返回 -1 / EINVAL (22)"
+        },
+        {
+          "fix": "io_uring 缺失",
+          "tests": [
+            "b_io_uring_basic",
+            "a_syscall_table_probe"
+          ],
+          "error": "io_uring_setup 返回 ENOSYS；槽位 181/185，缺 425 / 426 / 427 / 462",
+          "spec": "实现 io_uring_setup / enter / register（及 462 mseal）"
+        },
+        {
+          "fix": "/sys/devices/system/cpu/online",
+          "tests": [
+            "b_sysfs_nodes"
+          ],
+          "error": "MISSING /sys/devices/system/cpu/online",
+          "spec": "按 sysfs-devices-system-cpu stable ABI 暴露 CPU 在线掩码"
+        },
+        {
+          "fix": "getdents64 根目录缺 \".\"",
+          "tests": [
+            "a_getdents64"
+          ],
+          "error": "assertion failed: found_dot == 1",
+          "spec": "目录项需包含 \".\" 与 \"..\""
+        }
+      ]
+    }
+  },
+  "gates": {
+    "rule": "门槛 L1 → L4 严格连续：前一级未通过，后一级即使原始判定 PASS 也不计入。",
+    "levels": [
+      {
+        "id": "L1",
+        "name": "基本程序",
+        "def": "能运行最基本的用户程序。"
+      },
+      {
+        "id": "L2",
+        "name": "常用工具",
+        "def": "常用命令行工具依赖的 18 个系统调用全部和 Linux 一致。"
+      },
+      {
+        "id": "L3",
+        "name": "systemd",
+        "def": "能启动 systemd 并进入多用户模式，且没有失败的服务。"
+      },
+      {
+        "id": "L4",
+        "name": "容器隔离",
+        "def": "支持命名空间、cgroup 等隔离能力。这部分测试还在编写，目前三方都无法通过。"
+      }
+    ],
+    "notes": {
+      "spaceos-9": "SpaceOS-9 已经能启动 systemd（L3 达标），但 L2 还差读文件时的负偏移检查等项，按规则暂记 L1。",
+      "linux-baseline": "真实 Linux 在这份共享系统镜像里有一个 SpaceOS 专用服务会失败，因此 L3 未计入；这项已从总分中排除。",
+      "uinxed-kernel": "Uinxed 这次没有运行 systemd，L3 无法成立；L2 还差 3 项。"
+    }
+  },
+  "methodology": {
+    "weights": [
+      {
+        "dim": "A",
+        "name": "Syscall",
+        "weight": 0.45,
+        "desc": "185 个安全槽位探测 + 20 项语义 / errno / 边界 / 布局测试 + 10 项 LTP 等价测试"
+      },
+      {
+        "dim": "B",
+        "name": "内核接口",
+        "weight": 0.35,
+        "desc": "事件与同步、io_uring、netlink、ioctl、/proc、/sys、/dev；含 9 个隔离 / 文件系统 TODO stub"
+      },
+      {
+        "dim": "C",
+        "name": "systemd 冒烟",
+        "weight": 0.1,
+        "desc": "PID 1、multi-user.target、failed units、udev"
+      },
+      {
+        "dim": "E",
+        "name": "稳定性",
+        "weight": 0.1,
+        "desc": "stress-ng cpu / vm / hdd / switch、5 次连续重启、Panic / Oops / Lockup / OOM 扫描"
+      }
+    ],
+    "rules": [
+      "每项结果只有 pass / fail / unsupported 三种；unsupported（含 9 个 TODO stub）、超时、崩溃、panic 一律计入分母。",
+      "每项跑 3 轮取多数（repeats=3），重启测试连续 5 次（reboot_cycles=5）。",
+      "主指数只纳入 abi_level = stable、具备具体 spec_ref、且在真实 Linux 基线上通过的测试项。",
+      "原始分 = 通过数 / 总数；相对分 = 原始分 / 基线原始分 × 100（上限 100）。总指数为四维度相对分按权重加权。",
+      "testing 级接口单独计分；obsolete / removed 不测；晚于锁定基线新增的 syscall 归入 newer-than-baseline，不计失败。",
+      "性能轴（启动耗时、lmbench）只作参考，不计入总指数。"
+    ],
+    "excludedScope": "Dimension D（真实应用与桌面）、graphical.target / dbus / logind / NetworkManager 完整检查，以及 lmbench ctx / sysbench / fio / iperf3 已按范围调整移除。"
+  },
+  "changelog": [
+    {
+      "time": "2026-12-20T18:12:41+08:00",
+      "kind": "page",
+      "text": "发布本介绍与评测展示页（数据快照 2026-12-20）。"
+    },
+    {
+      "time": "2026-12-20T17:54:19+08:00",
+      "kind": "suite",
+      "text": "FULL_REPORT_zh.md 修订：StrictABI-v0.2（0.2.0）去除 uname 品牌名断言，三方 uname 针对性复测均 PASS，给出 v0.2 换算值。"
+    },
+    {
+      "time": "2026-12-20T17:13:51+08:00",
+      "kind": "run",
+      "text": "Uinxed-Kernel e2d9ba87 第二轮完成：66.79，3/3 批次 64/64。"
+    },
+    {
+      "time": "2026-12-20T17:10:21+08:00",
+      "kind": "run",
+      "text": "SpaceOS-9 872d5ca 第二轮完成：85.24（+10.40），新增 5 项 PASS。"
+    },
+    {
+      "time": "2026-12-20T17:01:35+08:00",
+      "kind": "run",
+      "text": "linux-baseline 第二轮完成：100.00，3/3 批次 64/64。"
+    },
+    {
+      "time": "2026-12-20T16:28:40+08:00",
+      "kind": "kernel",
+      "text": "SpaceOS-9 提交 872d5ca：inotify、FIONREAD、truncate、memfd 修复。"
+    },
+    {
+      "time": null,
+      "date": "2026-12-20",
+      "kind": "harness",
+      "text": "评测器 strictabi-exec 改为 SIGTERM / SIGKILL 后最多 1s 的 waitpid(WNOHANG) 有界回收，超时诚实输出 rc=124。"
+    },
+    {
+      "time": "2026-12-20T15:04:00+08:00",
+      "kind": "run",
+      "text": "Uinxed-Kernel e2d9ba87 第一轮：66.79，批次 parsed=63（b_futex 挂死阻塞 waitpid）。"
+    },
+    {
+      "time": "2026-12-20T14:54:00+08:00",
+      "kind": "run",
+      "text": "SpaceOS-9 8f5c3d7-dirty 第一轮：74.84，修复 PT_GNU_RELRO 与 CAP_SETUID。"
+    },
+    {
+      "time": "2026-12-20T14:45:00+08:00",
+      "kind": "run",
+      "text": "linux-baseline 第一轮：100.00（批次 2/3 超时重启，多数表决）。"
+    },
+    {
+      "time": null,
+      "date": "2026-12-20",
+      "kind": "run",
+      "text": "SpaceOS-9 118fc99-dirty 首轮诊断：10.00，L0。"
+    }
+  ],
+  "references": [
+    {
+      "label": "Linux ABI README（v6.12.123）",
+      "href": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain/Documentation/ABI/README?h=v6.12.123"
+    },
+    {
+      "label": "syscall_64.tbl（v6.12.123，锁定基线）",
+      "href": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain/arch/x86/entry/syscalls/syscall_64.tbl?h=v6.12.123"
+    },
+    {
+      "label": "kernel.org releases.json",
+      "href": "https://www.kernel.org/releases.json"
+    },
+    {
+      "label": "Linux man-pages 6.20",
+      "href": "https://www.man7.org/linux/man-pages/"
+    },
+    {
+      "label": "systemd README（内核要求）",
+      "href": "https://raw.githubusercontent.com/systemd/systemd/main/README"
+    },
+    {
+      "label": "LTP syscalls 测试源",
+      "href": "https://github.com/linux-test-project/ltp/tree/master/testcases/kernel/syscalls"
+    },
+    {
+      "label": "Uinxed-Kernel 仓库",
+      "href": "https://github.com/ViudiraTech/Uinxed-Kernel"
+    },
+    {
+      "label": "SpaceOS-9 仓库",
+      "href": "https://github.com/ViudiraTech/SpaceOS-9"
+    }
+  ],
+  "openQuestions": [
+    "锁定规范基线 Linux 6.12.123 LTS 仍为候选（spec_status = candidate_awaiting_confirmation）。",
+    "L3 现行定义（Dimension D 移除后）与 c_systemd_udev 是否保留在 C 维度待确认。",
+    "TODO stub 是否从相对归一化的分母中剔除待确认；当前按 unsupported 计入。"
+  ]
+}

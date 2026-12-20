@@ -8,7 +8,7 @@ function story(repos, state) {
     <div class="container story">
       <div class="story__copy reveal">
         <p>${ORG.summary}</p>
-        <p>组织里既有早期的小实验，比如 DLL 模组加载器 ModLoader、基于 GPT-2 的模型训练套件；也有持续投入的长期项目：x86-64 内核 Uinxed-Kernel 已经实现了 Linux 兼容的系统调用接口，可以启动 Alpine Linux 用户态；它的 Rust 版本 SpaceKernel 正在向 aarch64 和 RISC-V 扩展；系统编程语言 Uinx 面向内核、驱动与嵌入式软件，自带裸机内核工程生成器。</p>
+        <p>组织里既有早期的小实验，比如 DLL 模组加载器 ModLoader、基于 GPT-2 的模型训练套件；也有持续投入的长期项目：x86-64 内核 Uinxed-Kernel 已经实现了 Linux 兼容的系统调用接口，可以启动 Alpine Linux 用户态；它的 Rust 版本 SpaceOS-9（SpaceKernel）作为前沿测试平台，正在向 aarch64 和 RISC-V 扩展；系统编程语言 Uinx 面向内核、驱动与嵌入式软件，自带裸机内核工程生成器。</p>
         <p>我们相信理解系统最好的方式是亲手实现它。这些项目大多仍是实验性的，README 里会如实写明哪些部分尚在验证——欢迎你来读代码、提问题，或者直接动手改。</p>
         <blockquote class="motto">“${ORG.motto}”</blockquote>
       </div>
