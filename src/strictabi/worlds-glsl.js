@@ -1,407 +1,194 @@
-// Shaders for the two kernel worlds (see worlds.js).
-//
-// Surfaces are synthesised once into cube maps, so the terrain, city lights
-// and storm bands can be as detailed as we like while each frame only samples
-// textures. Everything is lit by one sun with an analytic atmosphere.
+// Shaders for the kernel worlds (see worlds.js). Everything on stage is made of
+// the same thing, points of light: two spheres, a ring and the stream that
+// links them. All motion is computed in the vertex shaders.
 
-// Gradient noise with analytic derivatives (after Inigo Quilez, MIT) on a
-// sine-free hash (after Dave Hoskins, MIT).
+// Gradient noise on a sine-free hash (after Dave Hoskins, MIT).
 const NOISE = /* glsl */ `
 vec3 hash33(vec3 p){
   p=fract(p*vec3(0.1031,0.1030,0.0973));p+=dot(p,p.yxz+33.33);
   return fract((p.xxy+p.yxx)*p.zyx);
 }
-vec4 noised(vec3 x){
-  vec3 i=floor(x);vec3 f=x-i;
-  vec3 u=f*f*f*(f*(f*6.0-15.0)+10.0);vec3 du=30.0*f*f*(f*(f-2.0)+1.0);
-  vec3 ga=hash33(i)*2.0-1.0;vec3 gb=hash33(i+vec3(1,0,0))*2.0-1.0;
-  vec3 gc=hash33(i+vec3(0,1,0))*2.0-1.0;vec3 gd=hash33(i+vec3(1,1,0))*2.0-1.0;
-  vec3 ge=hash33(i+vec3(0,0,1))*2.0-1.0;vec3 gf=hash33(i+vec3(1,0,1))*2.0-1.0;
-  vec3 gg=hash33(i+vec3(0,1,1))*2.0-1.0;vec3 gh=hash33(i+vec3(1,1,1))*2.0-1.0;
-  float va=dot(ga,f);float vb=dot(gb,f-vec3(1,0,0));
-  float vc=dot(gc,f-vec3(0,1,0));float vd=dot(gd,f-vec3(1,1,0));
-  float ve=dot(ge,f-vec3(0,0,1));float vf=dot(gf,f-vec3(1,0,1));
-  float vg=dot(gg,f-vec3(0,1,1));float vh=dot(gh,f-vec3(1,1,1));
-  float v=va+u.x*(vb-va)+u.y*(vc-va)+u.z*(ve-va)+u.x*u.y*(va-vb-vc+vd)+u.y*u.z*(va-vc-ve+vg)+u.z*u.x*(va-vb-ve+vf)+(-va+vb+vc-vd+ve-vf-vg+vh)*u.x*u.y*u.z;
-  vec3 d=ga+u.x*(gb-ga)+u.y*(gc-ga)+u.z*(ge-ga)+u.x*u.y*(ga-gb-gc+gd)+u.y*u.z*(ga-gc-ge+gg)+u.z*u.x*(ga-gb-ge+gf)+(-ga+gb+gc-gd+ge-gf-gg+gh)*u.x*u.y*u.z
-    +du*(vec3(vb,vc,ve)-va+u.yzx*vec3(va-vb-vc+vd,va-vc-ve+vg,va-vb-ve+vf)+u.zxy*vec3(va-vb-ve+vf,va-vb-vc+vd,va-vc-ve+vg)+u.yzx*u.zxy*(-va+vb+vc-vd+ve-vf-vg+vh));
-  return vec4(v,d);
-}
-float noise(vec3 p){return noised(p).x;}
-const mat3 ROT=mat3(0.0,0.8,0.6,-0.8,0.36,-0.48,-0.6,-0.48,0.64);
-float fbm(vec3 p,int oct){float a=0.5;float s=0.0;for(int i=0;i<oct;i++){s+=a*noise(p);p=ROT*p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
-float ridged(vec3 p,int oct){float a=0.5;float s=0.0;float w=1.0;for(int i=0;i<oct;i++){float n=1.0-abs(noise(p)*1.7);n*=n*w;w=clamp(n*1.6,0.0,1.0);s+=a*n;p=ROT*p*2.07+vec3(3.1,1.2,7.7);a*=0.5;}return s;}
-// Nearest and second-nearest distance plus the id of the nearest cell.
-vec3 cells(vec3 p){
-  vec3 i=floor(p);vec3 f=p-i;float a=9.0;float b=9.0;float id=0.0;
-  for(int z=-1;z<=1;z++)for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-    vec3 g=vec3(x,y,z);vec3 h=hash33(i+g);float d=length(g+h-f);
-    if(d<a){b=a;a=d;id=h.x*0.7+h.z*0.3;}else if(d<b)b=d;
-  }
-  return vec3(a,b,id);
+float noise(vec3 x){
+  vec3 i=floor(x);vec3 f=x-i;vec3 u=f*f*(3.0-2.0*f);
+  #define G(o) dot(hash33(i+o)*2.0-1.0,f-o)
+  return mix(mix(mix(G(vec3(0,0,0)),G(vec3(1,0,0)),u.x),mix(G(vec3(0,1,0)),G(vec3(1,1,0)),u.x),u.y),
+             mix(mix(G(vec3(0,0,1)),G(vec3(1,0,1)),u.x),mix(G(vec3(0,1,1)),G(vec3(1,1,1)),u.x),u.y),u.z);
 }`;
 
-export const BAKE_VERT = /* glsl */ `
-varying vec2 vUv2;
-void main(){vUv2=position.xy;gl_Position=vec4(position.xy,0.0,1.0);}`;
+/* ---------------------------------------------------------- spheres */
 
-const FACE = /* glsl */ `
-uniform int uFace;varying vec2 vUv2;
-vec3 faceDir(){
-  float u=vUv2.x;float v=vUv2.y;
-  if(uFace==0)return normalize(vec3(1.0,-v,-u));
-  if(uFace==1)return normalize(vec3(-1.0,-v,u));
-  if(uFace==2)return normalize(vec3(u,1.0,v));
-  if(uFace==3)return normalize(vec3(u,-1.0,-v));
-  if(uFace==4)return normalize(vec3(u,-v,1.0));
-  return normalize(vec3(-u,-v,-1.0));
-}`;
-
-// Uinxed: r = height (0 is sea level), g = ground tone, b = lights, a = cloud.
-export const BAKE_TERRA = /* glsl */ `
-${FACE}
-${NOISE}
-vec3 swirl(vec3 d,vec3 c,float turn,float size){
-  c=normalize(c);float k=exp(-dot(d-c,d-c)/(size*size));float a=turn*k;
-  return d*cos(a)+cross(c,d)*sin(a)+c*dot(c,d)*(1.0-cos(a));
-}
-void main(){
-  vec3 d=faceDir();
-  vec3 w=vec3(fbm(d*1.7+3.1,5),fbm(d*1.7+17.7,5),fbm(d*1.7+41.3,5));
-  float base=fbm(d*1.45+w*1.1+vec3(5.0,2.0,8.0),7)*1.9;
-  float rough=fbm(d*7.0+w*2.0,7);
-  float h=base+rough*0.30+0.015;
-  float ridge=ridged(d*4.6+w*1.6,7);
-  float height=h>0.0?0.05*smoothstep(0.0,0.03,h)+h*0.35+ridge*smoothstep(0.03,0.45,h)*0.62:h;
-  float tone=fbm(d*3.1+w*2.4+9.0,6)*0.9+0.5;
-
-  // People settle along coasts and valleys; roads join the settlements.
-  float coast=exp(-abs(h-0.035)*9.0);
-  float valley=1.0-smoothstep(0.18,0.5,ridge*smoothstep(0.03,0.45,h));
-  float where=smoothstep(-0.08,0.34,fbm(d*2.6+21.0,4)+0.12*coast);
-  float pop=smoothstep(0.004,0.02,h)*valley*where*(0.32+0.95*coast);
-  vec3 j=vec3(noise(d*22.0),noise(d*22.0+7.0),noise(d*22.0+19.0))*0.05;
-  vec3 c1=cells((d+j)*7.5);vec3 c2=cells((d+j*0.6)*19.0+4.0);vec3 c3=cells(d*52.0+11.0);vec3 c4=cells(d*118.0+31.0);
-  float road1=smoothstep(0.022,0.0,c1.y-c1.x);
-  float road2=smoothstep(0.045,0.0,c2.y-c2.x);
-  float town1=(exp(-c1.x*c1.x*150.0)+0.25*exp(-c1.x*c1.x*26.0))*step(0.25,c1.z);
-  float town2=(exp(-c2.x*c2.x*110.0)+0.2*exp(-c2.x*c2.x*20.0))*step(0.42,c2.z);
-  float speck=smoothstep(0.24,0.03,c3.x)*step(0.5,c3.z)+smoothstep(0.36,0.05,c4.x)*step(0.45,c4.z)*0.85;
-  float grain=0.12+0.88*smoothstep(0.52,0.06,c4.x);
-  float lights=pop*(town1*2.6*grain+town2*1.5*grain+speck*(0.16+0.8*town1+0.5*town2+0.25*pop)+(road1*0.34+road2*0.17)*(0.4+0.6*grain));
-
-  // Weather: warped fronts wound up by a few cyclones.
-  vec3 q=d;
-  q=swirl(q,vec3(0.35,0.42,0.84),3.6,0.30);q=swirl(q,vec3(-0.62,-0.38,0.68),-3.2,0.34);
-  q=swirl(q,vec3(-0.75,0.5,-0.4),3.4,0.28);q=swirl(q,vec3(0.8,-0.45,-0.35),-3.8,0.32);
-  q=swirl(q,vec3(-0.2,0.72,0.55),2.6,0.22);q=swirl(q,vec3(0.55,-0.2,0.81),-2.4,0.20);
-  vec3 cw=vec3(fbm(q*2.4+61.0,5),fbm(q*2.4+73.0,5),fbm(q*2.4+87.0,5));
-  float front=fbm(vec3(q.x,q.y*1.7,q.z)*2.1+cw*1.5+30.0,7)*1.8;
-  float wisp=ridged(q*5.0+cw*2.6,6);
-  float belt=0.10*cos(d.y*9.0);
-  float cloud=smoothstep(-0.02,0.58,front+(wisp-0.42)*0.62+belt);
-  gl_FragColor=vec4(height,clamp(tone,0.0,1.0),lights,cloud);
-}`;
-
-// SpaceOS-9: latitude bands carried along a divergence-free flow for a while.
-// r = band tone, g = fine filaments, b = bright cells, a = relief.
-export const BAKE_GIANT = /* glsl */ `
-${FACE}
-${NOISE}
-float jets(float y){return 0.55*sin(y*13.0+0.6)+0.35*sin(y*23.0+2.1)+0.25*sin(y*41.0+0.4);}
-vec3 flow(vec3 d){
-  float shear=0.45+0.55*abs(cos(d.y*13.0+0.6));
-  vec3 g=noised(d*vec3(4.0,6.5,4.0)).yzw*vec3(4.0,6.5,4.0)*0.030*shear;
-  g+=noised(d*vec3(10.0,15.0,10.0)+7.0).yzw*vec3(10.0,15.0,10.0)*0.0085*shear;
-  g+=noised(d*vec3(25.0,36.0,25.0)+19.0).yzw*vec3(25.0,36.0,25.0)*0.0026;
-  g+=noised(d*vec3(61.0,80.0,61.0)+3.0).yzw*vec3(61.0,80.0,61.0)*0.00055;
-  vec3 v=cross(d,g);
-  float c=sqrt(max(1.0-d.y*d.y,0.0));
-  v+=normalize(cross(vec3(0.0,1.0,0.0),d)+1e-5)*jets(d.y)*c*0.18;
-  // One long-lived oval storm and a smaller companion.
-  vec3 s1=normalize(vec3(0.45,-0.36,0.82));vec3 e1=(d-s1)*vec3(1.0,1.9,1.0);
-  v+=cross(s1,d)*exp(-dot(e1,e1)/0.017)*7.0;
-  vec3 s2=normalize(vec3(-0.35,0.33,0.88));vec3 e2=(d-s2)*vec3(1.0,1.8,1.0);
-  v+=cross(s2,d)*exp(-dot(e2,e2)/0.0035)*-9.0;
-  return v;
-}
-float tone(float y){
-  float b=0.0;
-  b+=noise(vec3(y*3.1,1.3,4.0))*0.9;b+=noise(vec3(y*7.3,5.3,2.0))*0.75;
-  b+=noise(vec3(y*17.0,9.3,7.0))*0.55;b+=noise(vec3(y*39.0,2.3,8.0))*0.32;
-  b+=noise(vec3(y*83.0,6.3,1.0))*0.16;
-  return b;
-}
-void main(){
-  vec3 d=faceDir();vec3 p=d;
-  const float STEP=0.034;
-  for(int i=0;i<22;i++){p=normalize(p-flow(p)*STEP);}
-  float t=tone(p.y);
-  float fil=noise(p*vec3(9.0,70.0,9.0))*0.6+noise(p*vec3(26.0,150.0,26.0)+5.0)*0.4;
-  float puff=smoothstep(0.18,0.55,noise(p*vec3(16.0,30.0,16.0)+13.0))*smoothstep(0.1,0.5,noise(p*3.0+31.0)+0.2);
-  vec3 s1=normalize(vec3(0.45,-0.36,0.82));vec3 e1=(d-s1)*vec3(1.0,1.9,1.0);
-  float eye=exp(-dot(e1,e1)/0.010);
-  gl_FragColor=vec4(t*0.5+0.5,fil*0.5+0.5,clamp(puff*0.6+eye*0.55,0.0,1.0),t*0.35+fil*0.25);
-}`;
-
-// Linux, the reference: an airless, cratered moon in neutral grey.
-export const BAKE_MOON = /* glsl */ `
-${FACE}
-${NOISE}
-vec2 crater(vec3 p,float s,float keep){
-  vec3 q=p*s;vec3 i=floor(q);vec3 f=q-i;float h=0.0;float ray=0.0;
-  for(int z=-1;z<=1;z++)for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-    vec3 g=vec3(x,y,z);vec3 r=hash33(i+g+s);if(r.y>keep)continue;
-    float rad=0.16+0.30*r.x*r.x;float d=length(g+hash33(i+g+s*1.7)*0.8+0.1-f)/rad;
-    if(d<2.4){
-      float bowl=d<1.0?(d*d-1.0)*0.9:0.0;float rim=exp(-(d-1.0)*(d-1.0)*22.0)*0.42;
-      h+=(max(bowl,-0.62)+rim)*rad;ray+=exp(-d*1.6)*step(0.86,r.z)*rad;
-    }
-  }
-  return vec2(h/s,ray);
-}
-void main(){
-  vec3 d=faceDir();
-  vec3 w=vec3(noise(d*9.0),noise(d*9.0+5.0),noise(d*9.0+11.0))*0.025;vec3 p=d+w;
-  vec2 c=vec2(0.0);
-  c+=crater(p,3.0,0.45);c+=crater(p,6.0,0.55);c+=crater(p,12.0,0.6);c+=crater(p,25.0,0.65);c+=crater(p,52.0,0.7);c+=crater(p,104.0,0.7);
-  float maria=smoothstep(0.02,0.30,fbm(d*1.5+vec3(2.0,7.0,4.0),6)*1.7);
-  float h=c.x*(1.0-maria*0.55)+fbm(d*14.0,7)*0.02*(1.0-maria*0.6);
-  gl_FragColor=vec4(h*6.0,0.55+fbm(d*8.0+4.0,6)*0.5+c.y*0.5,maria,0.0);
-}`;
-
-export const BODY_VERT = /* glsl */ `
+// The body behind the points: a dark, softly lit orb that gives them volume.
+export const ORB_VERT = /* glsl */ `
 varying vec3 vN;varying vec3 vP;
 void main(){vN=normalize(mat3(modelMatrix)*normal);vec4 p=modelMatrix*vec4(position,1.0);vP=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`;
-
-// Path length through the atmosphere towards the sun, in scale heights.
-const AIR = /* glsl */ `
-uniform vec3 uTau;
-float airmass(float mu){
-  return mu>0.0?1.0/(mu+0.094*exp(-7.0*mu)):10.6*exp(min(mu*mu*36.0,5.0));
-}
-vec3 sunlight(float mu){return exp(-uTau*airmass(mu));}`;
-
-const BUMP = /* glsl */ `
-vec3 bump(samplerCube map,vec3 d,float k,float e,float sea){
-  vec3 t=normalize(cross(d,abs(d.y)<0.95?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0)));vec3 b=cross(d,t);
-  float x=max(texture(map,d+t*e).r,sea)-max(texture(map,d-t*e).r,sea);
-  float y=max(texture(map,d+b*e).r,sea)-max(texture(map,d-b*e).r,sea);
-  return normalize(d-(t*x+b*y)*k/e);
-}`;
-
-export const TERRA_FRAG = /* glsl */ `
-uniform samplerCube tMap;uniform mat3 uToBody;uniform vec3 uSun;uniform float uIntro;uniform float uDrift;uniform float uLights;uniform float uTexel;
-varying vec3 vN;varying vec3 vP;
-${AIR}
-${BUMP}
-vec3 turn(vec3 d,float a){float c=cos(a);float s=sin(a);return vec3(c*d.x+s*d.z,d.y,c*d.z-s*d.x);}
-void main(){
-  vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vP);vec3 L=uSun;
-  vec3 d=uToBody*N;vec3 l=uToBody*L;
-  vec4 m=texture(tMap,d);
-  float land=smoothstep(-0.004,0.010,m.r);
-  float h=max(m.r,0.0);
-  vec3 nb=bump(tMap,d,0.030,uTexel*1.2,0.0);
-  vec3 Nb=normalize(nb*uToBody);
-
-  vec3 ground=mix(vec3(0.105,0.060,0.034),vec3(0.34,0.205,0.105),smoothstep(0.15,0.8,m.g));
-  ground=mix(ground,vec3(0.46,0.35,0.235),smoothstep(0.16,0.42,h));
-  ground=mix(ground,vec3(0.80,0.75,0.69),smoothstep(0.42,0.62,h+0.30*smoothstep(0.62,0.95,abs(d.y))));
-  vec3 sea=mix(vec3(0.0035,0.0075,0.0115),vec3(0.012,0.030,0.036),smoothstep(-0.22,0.0,m.r));
-  vec3 albedo=mix(sea,ground,land);
-
-  float mu=dot(N,L);
-  vec3 sun=sunlight(mu)*vec3(1.0,0.94,0.86)*2.3;
-  float cloud=texture(tMap,turn(d,uDrift)).a;
-  vec3 lt=l-d*dot(l,d);
-  float shade=texture(tMap,turn(normalize(d+lt*0.014),uDrift)).a;
-  float day=smoothstep(-0.02,0.03,mu);
-  vec3 col=albedo*sun*max(dot(Nb,L),0.0)*day*(1.0-0.72*shade);
-
-  // Sun glint on open water.
-  vec3 H=normalize(L+V);float nh=max(dot(N,H),0.0);
-  float fres=0.02+0.98*pow(1.0-max(dot(H,V),0.0),5.0);
-  col+=sun*fres*(pow(nh,90.0)*2.2+pow(nh,900.0)*7.0)*(1.0-land)*(1.0-cloud)*max(mu,0.0);
-
-  // Clouds: wrapped light, darker cores, a little relief from their own slope.
-  float slope=clamp((cloud-shade)*1.5,-0.45,0.45);
-  vec3 cloudCol=sun*vec3(0.52,0.495,0.465)*clamp(mu*0.94+0.06,0.0,1.0)*day*(1.0+slope);
-  col=mix(col,cloudCol,cloud*0.94);
-
-  // Night side.
-  float night=smoothstep(0.10,-0.16,mu);
-  float glow=m.b*land;
-  vec3 lamp=mix(vec3(1.0,0.50,0.17),vec3(1.0,0.80,0.50),smoothstep(0.3,1.6,glow));
-  col+=lamp*glow*night*uLights*(1.0-0.86*cloud);
-  col+=albedo*vec3(0.010,0.013,0.020)*(1.0-day)+vec3(0.0011,0.0013,0.0018)*cloud*(1.0-day);
-
-  // Loss along the way back to the eye.
-  col*=exp(-uTau*0.45*min(1.0/max(dot(N,V),0.09),11.0)*0.6);
-  gl_FragColor=vec4(col*uIntro,1.0);
-}`;
-
-export const MOON_FRAG = /* glsl */ `
-uniform samplerCube tMap;uniform mat3 uToBody;uniform vec3 uSun;uniform float uIntro;uniform float uTexel;
-varying vec3 vN;varying vec3 vP;
-${BUMP}
+export const ORB_FRAG = /* glsl */ `
+uniform vec3 uSun;uniform vec3 cDeep;uniform vec3 cRim;uniform float uIntro;varying vec3 vN;varying vec3 vP;
 void main(){
   vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vP);
-  vec3 d=uToBody*N;vec4 m=texture(tMap,d);
-  vec3 Nb=normalize(bump(tMap,d,0.075,uTexel*1.6,-9.0)*uToBody);
-  vec3 albedo=mix(vec3(0.150,0.148,0.145),vec3(0.052,0.054,0.058),m.b*0.85)*(0.5+m.g*0.9);
-  float mu=max(dot(Nb,uSun),0.0);float mv=max(dot(N,V),0.05);
-  float ls=mu/(mu+mv)*1.55;
-  gl_FragColor=vec4(albedo*mix(mu,ls,0.55)*smoothstep(-0.02,0.05,dot(N,uSun))*3.0*uIntro,1.0);
-}`;
-
-export const GIANT_FRAG = /* glsl */ `
-uniform samplerCube tMap;uniform sampler2D tRing;uniform mat3 uToBody;uniform vec3 uSun;uniform vec3 uPole;uniform float uIntro;uniform float uTexel;uniform vec2 uRingSpan;
-varying vec3 vN;varying vec3 vP;
-${AIR}
-${BUMP}
-void main(){
-  vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vP);vec3 L=uSun;
-  vec3 d=uToBody*N;vec4 m=texture(tMap,d);
-  vec3 Nb=normalize(bump(tMap,d,0.0032,uTexel*1.5,-9.0)*uToBody);
-  float t=m.r+(m.g-0.5)*0.22;
-  vec3 col=mix(vec3(0.030,0.078,0.200),vec3(0.085,0.190,0.400),smoothstep(0.18,0.48,t));
-  col=mix(col,vec3(0.235,0.390,0.600),smoothstep(0.46,0.70,t));
-  col=mix(col,vec3(0.560,0.650,0.730),smoothstep(0.68,0.98,t));
-  col=mix(col,vec3(0.70,0.76,0.81),m.b*0.42);
-  col=mix(col,vec3(0.022,0.060,0.150),smoothstep(0.55,0.98,abs(d.y))*0.75);
-
-  float mu=dot(N,L);float mv=max(dot(N,V),0.0);
-  vec3 sun=sunlight(mu)*vec3(1.0,0.97,0.93)*1.75;
-  float lit=max(dot(Nb,L),0.0);
-  // Minnaert limb darkening: gas giants fall off towards the edge.
-  lit=pow(lit,0.86)*pow(max(mv,0.02),0.20)*smoothstep(-0.03,0.06,mu);
-
-  // Shadow of the rings.
-  float k=-dot(N,uPole)/dot(L,uPole);
-  if(k>0.0){
-    float r=length(N+L*k);float u=(r-uRingSpan.x)/(uRingSpan.y-uRingSpan.x);
-    float a=(u>0.0&&u<1.0)?textureLod(tRing,vec2(u,0.5),5.0).a:0.0;
-    lit*=1.0-a*0.90;
-  }
-  vec3 c=col*sun*lit;
-  // Ring light on the night side.
-  c+=col*vec3(0.010,0.014,0.022)*smoothstep(0.1,-0.3,mu)*(0.4+0.6*abs(dot(N,uPole)));
-  c*=exp(-uTau*0.4*min(1.0/max(mv,0.1),10.0));
+  float lit=0.5+0.5*dot(N,uSun);float edge=1.0-max(dot(N,V),0.0);
+  vec3 c=cDeep*(0.10+1.15*lit*lit*lit);
+  c+=cRim*(pow(edge,3.2)*0.62+pow(edge,9.0)*0.9)*(0.06+1.0*lit*lit);
   gl_FragColor=vec4(c*uIntro,1.0);
 }`;
-
-export const AIR_FRAG = /* glsl */ `
-uniform vec3 uCenter;uniform float uRadius;uniform float uTop;uniform float uScaleH;uniform vec3 uSun;uniform vec3 uTint;uniform float uGain;uniform float uIntro;
-varying vec3 vN;varying vec3 vP;
-${AIR}
+export const HALO_VERT = 'varying vec2 vQ;void main(){vQ=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
+export const HALO_FRAG = /* glsl */ `
+uniform vec3 cRim;uniform vec3 uSun;uniform float uIntro;varying vec2 vQ;
 void main(){
-  vec3 o=(cameraPosition-uCenter)/uRadius;vec3 rd=normalize(vP-cameraPosition);
-  float b=dot(o,rd);float oo=dot(o,o);
-  float q=b*b-oo+uTop*uTop;if(q<=0.0)discard;
-  float t0=max(-b-sqrt(q),0.0);float t1=-b+sqrt(q);
-  float g=b*b-oo+1.0;
-  if(g>0.0&&-b-sqrt(g)>0.0)t1=-b-sqrt(g);
-  const int N=14;float dt=(t1-t0)/float(N);float od=0.0;vec3 sum=vec3(0.0);
-  for(int i=0;i<N;i++){
-    vec3 p=o+rd*(t0+(float(i)+0.5)*dt);float r=length(p);
-    float rho=exp(-(r-1.0)/uScaleH);od+=rho*dt/uScaleH;
-    float pl=dot(p,uSun);float mu=pl/r;
-    float dark=pl<0.0?smoothstep(0.972,1.012,sqrt(max(r*r-pl*pl,0.0))):1.0;
-    sum+=exp(-uTau*(od+rho*airmass(mu)))*rho*dark;
-  }
-  float cosT=dot(rd,uSun);
-  float phase=0.75*(1.0+cosT*cosT)*0.6+0.4*(1.0-0.5776)/pow(1.0+0.5776-1.52*cosT,1.5);
-  vec3 c=sum*dt/uScaleH*uTau*uTint*phase*uGain;
-  gl_FragColor=vec4(c*uIntro,1.0);
+  float r=length(vQ);float out_=max(r-1.0,0.0);
+  float g=exp(-out_*9.0)*0.30+exp(-out_*2.6)*0.085;
+  g*=smoothstep(2.6,1.5,r)*(0.35+0.65*smoothstep(-0.9,0.9,dot(normalize(vQ+1e-5),normalize(uSun.xy+1e-5))));
+  gl_FragColor=vec4(cRim*g*uIntro,1.0);
 }`;
 
-export const RING_FRAG = /* glsl */ `
-uniform sampler2D tRing;uniform vec3 uCenter;uniform float uRadius;uniform vec3 uSun;uniform vec3 uPole;uniform vec2 uRingSpan;uniform float uIntro;
-varying vec3 vN;varying vec3 vP;
-void main(){
-  vec3 p=(vP-uCenter)/uRadius;float r=length(p);
-  float u=(r-uRingSpan.x)/(uRingSpan.y-uRingSpan.x);if(u<0.0||u>1.0)discard;
-  vec4 tx=texture(tRing,vec2(u,0.5));
-  vec3 V=normalize(cameraPosition-vP);
-  float sunSide=dot(uSun,uPole);float eyeSide=dot(V,uPole);
-  float slant=1.0/max(abs(eyeSide),0.12);
-  float a=1.0-pow(1.0-clamp(tx.a,0.0,0.995),clamp(slant*0.35,0.8,2.2));
-  // Lit face reflects; the far face only shows what leaks through thin parts.
-  float reflect_=0.95*tx.a;
-  float leak=tx.a*(1.0-tx.a)*1.9;
-  float face=smoothstep(-0.03,0.03,sunSide*eyeSide);
-  float cosT=dot(-V,uSun);
-  float forward=0.35/pow(1.0+0.5625-1.5*cosT,1.5);
-  float light=mix(leak*0.75,reflect_*(0.72+0.5*tx.g*tx.g),face)+leak*forward*0.9;
-  // The planet's shadow falls across the rings.
-  float along=dot(p,uSun);float perp=length(p-uSun*along);
-  float shadow=along<0.0?smoothstep(0.985,1.02,perp):1.0;
-  vec3 c=tx.rgb*vec3(1.0,0.97,0.93)*light*(0.006+shadow)*0.62*(0.55+0.75*abs(sunSide));
-  gl_FragColor=vec4(c*uIntro,a*uIntro);
-}`;
-
-// The link: trains of small craft on the transfer orbit from SpaceOS-9 to
-// Uinxed, and the ones already circling Uinxed. They only shine in sunlight.
-const CRAFT = /* glsl */ `
-uniform vec3 uCenter;uniform float uRadius;uniform vec3 uSun;
-float sunlit(vec3 w){
-  vec3 q=(w-uCenter)/uRadius;float al=dot(q,uSun);
-  return al<0.0?smoothstep(0.97,1.03,length(q-uSun*al)):1.0;
-}`;
-const TRANSFER = /* glsl */ `
-uniform vec3 uP[4];
-vec3 transfer(float s){float k=1.0-s;return uP[0]*k*k*k+uP[1]*3.0*k*k*s+uP[2]*3.0*k*s*s+uP[3]*s*s*s;}
-vec3 linkTone(float s){return mix(vec3(0.52,0.74,1.0),vec3(1.0,0.76,0.42),smoothstep(0.25,0.85,s));}`;
-
-// aCraft: x phase, y place in the train (0 leads), z spare, w size.
-export const TRANSFER_VERT = /* glsl */ `
-attribute vec4 aCraft;uniform float uTime;uniform float uPixel;uniform float uAlpha;varying vec3 vC;
-${CRAFT}
-${TRANSFER}
-void main(){
-  float s=fract(aCraft.x+uTime*0.021)-aCraft.y*0.0072;
-  vec3 w=transfer(max(s,0.0));
-  gl_Position=projectionMatrix*viewMatrix*vec4(w,1.0);
-  float lead=exp(-aCraft.y*0.085);
-  float a=step(0.0,s)*smoothstep(0.0,0.07,s)*(1.0-smoothstep(0.95,1.0,s));
-  gl_PointSize=(1.7+1.5*lead*aCraft.w)*uPixel;
-  vC=mix(linkTone(s),vec3(1.0),0.35*lead)*a*(0.16+1.5*lead)*(0.12+0.88*sunlit(w))*uAlpha;
-}`;
-export const TRANSFER_LINE_VERT = /* glsl */ `
-uniform float uAlpha;varying vec3 vC;
-${CRAFT}
-${TRANSFER}
-void main(){
-  float s=position.x;vec3 w=transfer(s);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.0);
-  vC=linkTone(s)*smoothstep(0.0,0.2,s)*(1.0-smoothstep(0.88,1.0,s))*0.16*(0.15+0.85*sunlit(w))*uAlpha;
-}`;
-// aCraft: x phase, y place in the train, z orbital plane, w size.
-export const ORBIT_VERT = /* glsl */ `
-attribute vec4 aCraft;uniform float uTime;uniform float uPixel;uniform float uAlpha;varying vec3 vC;
-${CRAFT}
-void main(){
-  float inc=0.55+aCraft.z*0.33;float node=aCraft.z*1.9+0.5;
-  float ang=aCraft.x*6.28318+uTime*(0.075-aCraft.z*0.006)-aCraft.y*0.0155;
-  vec3 e1=vec3(cos(node),0.0,sin(node));
-  vec3 e2=vec3(-sin(node)*cos(inc),sin(inc),cos(node)*cos(inc));
-  vec3 w=uCenter+uRadius*(1.085+aCraft.z*0.017)*(e1*cos(ang)+e2*sin(ang));
-  gl_Position=projectionMatrix*viewMatrix*vec4(w,1.0);
-  float lead=exp(-aCraft.y*0.10);
-  gl_PointSize=(1.5+1.3*lead*aCraft.w)*uPixel;
-  vC=mix(vec3(1.0,0.78,0.48),vec3(1.0,0.97,0.92),lead)*(0.13+1.3*lead)*sunlit(w)*uAlpha;
-}`;
-export const CRAFT_FRAG = /* glsl */ `
+// Points on the sphere. uKind 0 = Uinxed (living mosaic with ripples of new
+// work), 1 = SpaceOS-9 (streaming latitude bands), 2 = Linux (a plain grid).
+export const SHELL_VERT = /* glsl */ `
+attribute float aSeed;
+uniform float uKind;uniform float uTime;uniform float uPixel;uniform float uScale;uniform float uIntro;uniform vec3 uSun;
+uniform vec3 cLow;uniform vec3 cMid;uniform vec3 cHigh;
 varying vec3 vC;
-void main(){vec2 c=gl_PointCoord*2.0-1.0;float r=dot(c,c);if(r>1.0)discard;gl_FragColor=vec4(vC*exp(-r*2.6),1.0);}`;
-export const LINE_FRAG = 'varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.0);}';
+${NOISE}
+vec3 yaw(vec3 d,float a){float c=cos(a);float s=sin(a);return vec3(c*d.x+s*d.z,d.y,c*d.z-s*d.x);}
+void main(){
+  vec3 d=position;float f;float spark=0.0;
+  if(uKind>1.5){
+    f=0.42;
+  }else if(uKind>0.5){
+    // Neighbouring bands drift at different speeds.
+    d=yaw(d,uTime*(0.030+0.030*sin(d.y*9.0)));
+    float w=noise(vec3(d.x*2.2,d.y*3.4,d.z*2.2)+3.0)*0.10+noise(vec3(d.x*6.0,d.y*9.0,d.z*6.0))*0.035;
+    float y=d.y+w;
+    f=0.5+0.30*sin(y*15.0+0.4)+0.20*sin(y*31.0+1.7)+0.18*sin(y*6.0+2.2);
+    f=smoothstep(0.12,1.02,f);
+    vec3 e=(d-normalize(vec3(0.38,-0.30,0.87)))*vec3(1.0,2.0,1.0);
+    f=mix(f,1.05,exp(-dot(e,e)*34.0));
+  }else{
+    // Silk: long folds that lean, bend and drift, never quite repeating.
+    vec3 q=d*vec3(0.95,0.8,0.95)+vec3(0.0,uTime*0.016,4.0);
+    float n=noise(q)*2.6+noise(q*2.1+7.0)*0.8;
+    float y=dot(d,normalize(vec3(0.42,0.86,0.28)));
+    float a1=y*7.5+n*2.4-uTime*0.05;
+    f=0.50+0.34*sin(a1)+0.17*sin(a1*2.7+1.3)+0.12*sin(a1*6.1+0.7);
+    f=0.10+0.90*smoothstep(0.05,1.08,f);
+    // Ripples spread from a few places in turn, like commits landing.
+    for(int i=0;i<4;i++){
+      float k=float(i);float ph=fract(uTime*0.055+k*0.27);
+      vec3 c=normalize(hash33(vec3(k*3.1+floor(uTime*0.055+k*0.27),k+2.0,5.0))*2.0-1.0);
+      float a=acos(clamp(dot(d,c),-1.0,1.0));
+      spark+=exp(-pow((a-ph*1.5)*17.0,2.0))*(1.0-ph)*smoothstep(0.0,0.08,ph);
+    }
+  }
+  vec4 w=modelMatrix*vec4(d,1.0);vec3 N=normalize(mat3(modelMatrix)*d);
+  vec4 mv=viewMatrix*w;gl_Position=projectionMatrix*mv;
+  float facing=dot(N,normalize(cameraPosition-w.xyz));
+  float lit=0.5+0.5*dot(N,uSun);lit=mix(0.05,1.0,lit*lit*(1.4-0.4*lit));
+  float front=smoothstep(-0.05,0.12,facing);
+  float tw=0.86+0.14*sin(uTime*(0.6+aSeed*1.5)+aSeed*40.0);
+  vec3 c=f<0.5?mix(cLow,cMid,f*2.0):mix(cMid,cHigh,f*2.0-1.0);
+  c=mix(c,cHigh*1.35,clamp(spark,0.0,1.0)*0.75);
+  float a=(0.16+0.95*f*f+spark*0.8)*lit*tw*front;
+  if(uKind>1.5)a=1.5*(0.25+0.75*lit)*front;
+  float size=(0.42+0.72*f+spark*0.35)*uScale;
+  // Emerges from the centre of the disc outwards.
+  float in_=smoothstep(0.0,0.5,uIntro*1.5-(1.0-max(facing,0.0)));
+  gl_PointSize=max(size*uPixel,0.9);
+  a*=min(size*uPixel/0.9,1.0);
+  vC=c*a*in_;
+}`;
+
+export const DOT_FRAG = /* glsl */ `
+varying vec3 vC;
+void main(){float r=length(gl_PointCoord*2.0-1.0);float a=1.0-smoothstep(0.62,1.0,r);if(a<=0.0)discard;gl_FragColor=vec4(vC*a,1.0);}`;
+
+/* ------------------------------------------------------------- ring */
+
+// aRing: x angle, y radius in planet radii, z seed, w brightness.
+export const RING_VERT = /* glsl */ `
+attribute vec4 aRing;
+uniform float uTime;uniform float uPixel;uniform float uScale;uniform float uIntro;uniform vec3 uSun;uniform vec3 uCenter;uniform float uRadius;
+uniform vec3 cLow;uniform vec3 cMid;uniform vec3 cHigh;
+varying vec3 vC;
+void main(){
+  float a=aRing.x+uTime*0.10/pow(aRing.y,1.5);
+  vec4 w=modelMatrix*vec4(cos(a)*aRing.y,(fract(aRing.z*17.0)-0.5)*0.012,sin(a)*aRing.y,1.0);
+  gl_Position=projectionMatrix*viewMatrix*w;
+  vec3 p=(w.xyz-uCenter)/uRadius;float al=dot(p,uSun);
+  float shade=al<0.0?smoothstep(0.90,1.12,length(p-uSun*al)):1.0;
+  float side=0.45+0.55*(0.5+0.5*dot(normalize(p),normalize(vec3(uSun.xy,uSun.z*0.4))));
+  float tw=0.75+0.25*sin(uTime*(0.8+aRing.z*2.0)+aRing.z*60.0);
+  float glint=step(0.988,aRing.z);
+  vec3 c=mix(mix(cMid,cHigh,aRing.w),vec3(1.0,0.86,0.62),step(0.95,fract(aRing.z*7.0))*0.7);
+  float size=(0.55+0.45*fract(aRing.z*31.0)+glint*0.9)*uScale;
+  gl_PointSize=max(size*uPixel,0.9);
+  float in_=smoothstep(0.0,0.35,uIntro*1.35-(aRing.y-1.2)*0.9);
+  vC=c*(0.10+0.95*aRing.w+glint*0.9)*tw*side*(0.05+0.95*shade)*in_*min(size*uPixel/0.9,1.0);
+}`;
+
+/* ----------------------------------------------------------- stream */
+
+// aFlow: x phase, y strand, z spread, w seed. The stream leaves the ring of
+// SpaceOS-9 on a curve, then winds around Uinxed and sinks into it.
+export const FLOW_VERT = /* glsl */ `
+attribute vec4 aFlow;
+uniform vec3 uP[4];uniform vec3 uCenter;uniform float uWrap;uniform float uWide;
+uniform float uTime;uniform float uPixel;uniform float uAlpha;uniform float uIntro;
+uniform vec3 cIce;uniform vec3 cWhite;uniform vec3 cGold;uniform vec3 cAmber;
+varying vec3 vC;varying float vKind;
+${NOISE}
+vec3 along(float s){
+  float cut=uWrap>0.0?0.60:1.0;
+  if(s<cut){float t=s/cut;float k=1.0-t;return uP[0]*k*k*k+uP[1]*3.0*k*k*t+uP[2]*3.0*k*t*t+uP[3]*t*t*t;}
+  vec3 r=uP[3]-uCenter;float R=length(r);vec3 e1=r/R;
+  vec3 v=uP[3]-uP[2];vec3 e2=normalize(v-e1*dot(v,e1));
+  float a=(s-cut)/(1.0-cut);float th=a*uWrap;
+  return uCenter+(e1*cos(th)+e2*sin(th))*R*(1.0-0.10*a*a);
+}
+void main(){
+  float h=aFlow.w;
+  float s=fract(aFlow.x+uTime*(0.012+0.007*h));
+  vec3 p=along(s);vec3 T=normalize(along(min(s+0.004,1.0))-along(max(s-0.004,0.0))+1e-6);
+  vec3 A=normalize(cross(T,vec3(0.0,0.25,1.0)));vec3 B=cross(T,A);
+  // Seven strands braided around the path; the rest is loose scatter.
+  float wide=uWide*(0.10+0.90*pow(sin(3.14159*pow(s,0.8)),1.4))*mix(1.0,0.55,smoothstep(0.55,0.8,s));
+  float ang=aFlow.y*0.8976+s*7.0-uTime*0.10+sin(s*9.0+aFlow.y*2.1)*0.7;
+  float rad=wide*(0.35+0.65*fract(aFlow.y*0.37+0.2));
+  vec2 off=vec2(cos(ang),sin(ang)*0.55)*rad;
+  vec2 loose=(hash33(vec3(h*91.0,h*37.0,h*11.0)).xy+hash33(vec3(h*13.0,h*71.0,h*53.0)).xy-1.0);
+  off=mix(off+loose*wide*0.10,loose*wide*1.35,aFlow.z);
+  float wob=noise(vec3(s*5.0,aFlow.y,uTime*0.10))*wide*0.6;
+  p+=A*(off.x+wob)+B*off.y;
+  vec4 mv=viewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;
+  float k1=fract(h*7.13);float k2=fract(h*23.7);
+  vKind=0.0;float size=mix(0.75,1.75,k1*k1);float a=mix(0.35,1.0,k2);
+  if(h>0.992){vKind=2.0;size=mix(7.0,14.0,k1);a=0.045;}
+  else if(h>0.966){vKind=1.0;size=mix(5.5,11.0,k1);a=0.85;}
+  float tw=0.6+0.4*sin(uTime*(0.8+2.6*k2)+h*90.0);
+  float end_=smoothstep(0.0,0.06,s)*(1.0-smoothstep(0.80,1.0,s));
+  float in_=smoothstep(s-0.08,s,uIntro*1.1);
+  float hot=smoothstep(0.18,0.72,s);
+  vec3 cool=mix(cIce,cWhite,step(0.72,k1));vec3 warm=mix(mix(cAmber,cGold,step(0.35,k2)),cWhite,step(0.90,k1));
+  vC=mix(cool,warm,step(k2,hot))*a*tw*end_*in_*uAlpha;
+  gl_PointSize=size*uPixel;
+}`;
+export const FLOW_FRAG = /* glsl */ `
+varying vec3 vC;varying float vKind;
+void main(){
+  vec2 c=gl_PointCoord*2.0-1.0;float r2=dot(c,c);if(r2>1.0)discard;
+  float a;
+  if(vKind>1.5)a=smoothstep(1.0,0.72,sqrt(r2));
+  else if(vKind>0.5)a=exp(-r2*46.0)*1.5+(exp(-abs(c.x)*30.0)*exp(-abs(c.y)*4.2)+exp(-abs(c.y)*30.0)*exp(-abs(c.x)*4.2))*0.6*(1.0-r2);
+  else a=exp(-r2*3.2);
+  gl_FragColor=vec4(vC*a,1.0);
+}`;
+
+/* ------------------------------------------------------- background */
 
 export const STAR_VERT = /* glsl */ `
-attribute vec3 aStar;uniform float uPixel;uniform vec2 uShift;varying vec3 vC;
+attribute vec3 aStar;uniform float uPixel;uniform float uTime;uniform vec2 uShift;varying vec3 vC;
 void main(){
   vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0);p.xy+=uShift*p.w;gl_Position=p;
-  float m=aStar.x;gl_PointSize=(1.15+m*1.9)*uPixel;
-  vC=mix(vec3(1.0,0.80,0.62),vec3(0.66,0.79,1.0),aStar.y)*(0.10+m*m*1.5);
+  float m=aStar.x;gl_PointSize=(1.0+m*1.6)*uPixel;
+  vC=mix(vec3(1.0,0.84,0.66),vec3(0.70,0.82,1.0),aStar.y)*(0.10+m*m*1.1)*(0.8+0.2*sin(uTime*(0.4+aStar.z)+aStar.z*50.0));
 }`;
 export const STAR_FRAG = /* glsl */ `
 uniform float uIntro;varying vec3 vC;
@@ -410,13 +197,13 @@ void main(){vec2 c=gl_PointCoord*2.0-1.0;float r=dot(c,c);if(r>1.0)discard;gl_Fr
 // Final grade: filmic curve, sRGB and a triangular dither that keeps the dark
 // gradients free of banding.
 export const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uExposure: { value: 1 }, uSeed: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
   fragmentShader: /* glsl */ `
-uniform sampler2D tDiffuse;uniform float uExposure;uniform float uSeed;varying vec2 vUv;
+uniform sampler2D tDiffuse;uniform float uSeed;varying vec2 vUv;
 float h12(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){
-  vec3 x=texture2D(tDiffuse,vUv).rgb*uExposure;
+  vec3 x=texture2D(tDiffuse,vUv).rgb;
   x=clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);
   x=mix(x*12.92,1.055*pow(max(x,vec3(1e-5)),vec3(1.0/2.4))-0.055,step(vec3(0.0031308),x));
   float n=h12(gl_FragCoord.xy+uSeed)+h12(gl_FragCoord.xy+uSeed+71.7)-1.0;

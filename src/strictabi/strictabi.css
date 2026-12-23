@@ -1388,6 +1388,7 @@
   color: var(--sa-fg-2);
 }
 .sa-updated {
+  margin-top: 20px;
   font-size: 13px;
   color: var(--sa-muted);
   text-align: center;
