@@ -97,7 +97,7 @@ export function homeKernels() {
       <h2>两款内核，各司其职</h2>
       <p>内核需要稳定，也需要冒险。我们把这两件事交给两个项目：SpaceOS-9 率先尝试新的子系统与接口，Uinxed-Kernel 吸收其中成熟的部分。二者互为补充，不分高下。</p>
     </div>
-    <div class="launch-full kernel-panels">
+    <div class="launch-full kernel-panels" data-dark-scene>
       ${KERNEL_PANELS.map((k) => `<a class="kernel-panel kernel-panel--${k.id} reveal" href="${routeHref(k.id)}">
         <img src="${worldStill(k.id)}" srcset="${worldStill(k.id, 640)} 640w, ${worldStill(k.id)} 1400w" sizes="(max-width: 760px) 100vw, 50vw" alt="" loading="lazy" decoding="async" width="1400" height="1400" />
         <span class="kernel-panel__body">

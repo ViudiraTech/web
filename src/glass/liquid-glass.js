@@ -1,6 +1,7 @@
 import { detectGlassProfile } from './performance.js';
 import { markGlassFallback } from './fallback.js';
 import { getSiteGlassPreferences } from './site-preferences.js';
+import { lightRim } from './rim.js';
 
 // Backdrop Catalog-inspired SVG/backdrop renderer.
 //
@@ -153,6 +154,32 @@ function circleMap(x) {
   return 1 - Math.sqrt(Math.max(0, 1 - t * t));
 }
 
+// How far a ray entering the bezel at depth t (0 = rim, 1 = flat top) is moved,
+// relative to the rim: Snell's law through a convex squircle of index 1.5.
+const BEZEL_SAMPLES = 128;
+let bezelTable = null;
+function bezelBend(t) {
+  if (!bezelTable) {
+    const height = (x) => (1 - (1 - clamp(x, 0, 1)) ** 4) ** 0.25;
+    const eta = 1 / 1.5;
+    const raw = Array.from({ length: BEZEL_SAMPLES + 1 }, (_, i) => {
+      const x = Math.max(i / BEZEL_SAMPLES, 0.004);
+      const slope = (height(x + 0.002) - height(x - 0.002)) / 0.004;
+      const cos = 1 / Math.hypot(slope, 1);
+      const k = 1 - eta * eta * (1 - cos * cos);
+      const lean = eta * cos - Math.sqrt(k);
+      const side = Math.abs(lean) * slope * cos;
+      const down = eta - lean * cos;
+      return (side / Math.max(down, 0.1)) * (0.4 + height(x));
+    });
+    const top = Math.max(...raw);
+    bezelTable = raw.map((v) => v / top);
+  }
+  const at = clamp(t, 0, 1) * BEZEL_SAMPLES;
+  const i = Math.min(BEZEL_SAMPLES - 1, Math.floor(at));
+  return bezelTable[i] + (bezelTable[i + 1] - bezelTable[i]) * (at - i);
+}
+
 function supportsSvgBackdropFilter() {
   if (!window.CSS?.supports) return false;
   return CSS.supports('backdrop-filter', 'url("#lg-test")')
@@ -208,8 +235,8 @@ function presetFor(element, profile) {
   };
 
   const presets = {
-    'header-backplate': { lensHeight: 22, lensAmount: 30, blur: 16, vibrancy: 1.35, surfaceRgb: '250 250 250', surfaceAlpha: 0.52, highlightAlpha: 1, innerShadowAlpha: 0.03, outerShadowAlpha: 0.10 },
-    'mobile-menu': { lensHeight: 20, lensAmount: 26, blur: 20, vibrancy: 1.3, surfaceRgb: '250 250 250', surfaceAlpha: 0.72, highlightAlpha: 0.9 },
+    'header-backplate': { lensHeight: 24, lensAmount: 58, blur: 9, vibrancy: 1.7, surfaceRgb: '250 250 250', surfaceAlpha: 0.5, highlightAlpha: 1, innerShadowAlpha: 0.03, outerShadowAlpha: 0.10 },
+    'mobile-menu': { lensHeight: 26, lensAmount: 52, blur: 12, vibrancy: 1.6, surfaceRgb: '250 250 250', surfaceAlpha: 0.8, highlightAlpha: 1 },
 
     // macOS 27 simulator materials. These stay on the control/navigation layer:
     // window content uses standard material while toolbars, menus, Dock and
@@ -380,6 +407,23 @@ function createFilter(id, chromatic, spectral) {
     }
   }
 
+  // Edge light. The blue channel of the map says how strongly each point of the
+  // bezel is lit; there the bent backdrop is laid over itself, brighter and more
+  // saturated, so the rim takes its colour from whatever passes behind it.
+  if (!spectral) {
+    const node = (name, attributes) => {
+      const el = document.createElementNS(SVG_NS, name);
+      for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+      filter.append(el);
+      return el;
+    };
+    const bent = chromatic ? `${PRISM_TAPS[PRISM_TAPS.length - 1].name}Sum` : 'refracted';
+    node('feColorMatrix', { in: 'baseMap', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0', result: 'edgeMask' });
+    node('feColorMatrix', { in: bent, type: 'matrix', values: '2 -.35 -.1 0 .07  -.2 1.85 -.1 0 .07  -.2 -.35 2.1 0 .07  0 0 0 1 0', result: 'edgeLight' });
+    node('feComposite', { in: 'edgeLight', in2: 'edgeMask', operator: 'in', result: 'edge' });
+    node('feComposite', { in: 'edge', in2: bent, operator: 'over' });
+  }
+
   defs.append(filter);
   return { filter, ...nodes };
 }
@@ -395,7 +439,7 @@ const MAP_PIXELS = 42000;
 
 function mapsFor(width, height, radius, config, spectral) {
   const res = Math.min(clamp(config.mapResolution, 0.42, 1), Math.max(0.3, Math.sqrt(MAP_PIXELS / Math.max(width * height, 1))));
-  const key = [width, height, Math.round(radius * 10), config.lensHeight, config.lensAmount, Math.round((config.depthEffect || 0) * 1000), config.chromaticAberration && spectral ? 1 : 0, Math.round((config.aberrationStrength || 0) * 1000), Math.round(res * 100)].join(':');
+  const key = [width, height, Math.round(radius * 10), config.lensHeight, config.lensAmount, Math.round((config.depthEffect || 0) * 1000), spectral ? (config.chromaticAberration ? 1 : 2) : 0, Math.round((config.aberrationStrength || 0) * 1000), Math.round(res * 100)].join(':');
   if (mapCache.has(key)) return mapCache.get(key);
 
   const w = clamp(Math.round(width * res), 40, 1400);
@@ -436,13 +480,13 @@ function mapsFor(width, height, radius, config, spectral) {
     return 0;
   };
 
-  const write = (store, index, dx, dy, x, y) => {
+  const write = (store, index, dx, dy, x, y, light = 0) => {
     dx = keepInside(x, dx, limitX);
     dy = keepInside(y, dy, limitY);
     const data = store.image.data;
     data[index] = clamp(Math.round((dx / vectorScale + 0.5) * 255), 0, 255);
     data[index + 1] = clamp(Math.round((dy / vectorScale + 0.5) * 255), 0, 255);
-    data[index + 2] = 0;
+    data[index + 2] = Math.round(clamp(light, 0, 1) * 255);
     data[index + 3] = 255;
   };
 
@@ -457,6 +501,7 @@ function mapsFor(width, height, radius, config, spectral) {
       let bevelX = 0;
       let bevelY = 0;
       let dispersion = 0;
+      let light = 0;
       const inside = -Math.min(sd, 0);
       if (sd <= 0) {
         // The previous map only displaced the bevel. Large surfaces therefore
@@ -470,7 +515,8 @@ function mapsFor(width, height, radius, config, spectral) {
         dy = -body * ny;
 
         if (inside < lensHeight) {
-          const d = circleMap(1 - inside / lensHeight) * amount;
+          // The Catalog demos keep Backdrop's own circle profile.
+          const d = (spectral ? circleMap(1 - inside / lensHeight) : bezelBend(inside / lensHeight)) * amount;
           const grad = gradSdRoundedRect(x, y, halfW, halfH, gradRadius);
           let gx = grad.x + config.depthEffect * nx;
           let gy = grad.y + config.depthEffect * ny;
@@ -481,6 +527,8 @@ function mapsFor(width, height, radius, config, spectral) {
           bevelY = -d * gy;
           dx += bevelX;
           dy += bevelY;
+          const facing = grad.x * -0.62 + grad.y * -0.78;
+          light = Math.exp(-inside / 5) * (0.12 + 0.8 * Math.max(facing, 0) ** 2 + 0.55 * Math.max(-facing, 0) ** 2);
         }
         // Backdrop: dispersionIntensity = chromaticAberration * (x * y) / (halfW * halfH),
         // applied to the bevel refraction only (d * grad), never to the body lens.
@@ -488,7 +536,7 @@ function mapsFor(width, height, radius, config, spectral) {
       }
 
       if (!chromatic) {
-        write(stores.base, index, dx, dy, x, y);
+        write(stores.base, index, dx, dy, x, y, spectral ? 0 : light);
       } else {
         for (const tap of SPECTRAL_TAPS) {
           const spread = tap.k * dispersion;
@@ -621,14 +669,9 @@ class LiquidBackdrop {
     if (this.localSample) this.updateLocalLayers();
     this.applyVisualState();
 
-    if (!this.surfaceOnly) {
-      this.observer = new ResizeObserver(() => this.scheduleUpdate());
-      this.observer.observe(element);
-      this.update();
-    } else {
-      this.observer = null;
-      this.element.dataset.liquidReady = 'true';
-    }
+    this.observer = new ResizeObserver(() => this.scheduleUpdate());
+    this.observer.observe(element);
+    this.update();
   }
 
   sitePreferenceValues() {
@@ -862,14 +905,15 @@ class LiquidBackdrop {
   }
 
   update() {
-    if (this.surfaceOnly || !this.filter) {
-      this.element.dataset.liquidReady = 'true';
-      return;
-    }
     const width = Math.max(1, Math.round(this.element.offsetWidth || this.element.clientWidth));
     const height = Math.max(1, Math.round(this.element.offsetHeight || this.element.clientHeight));
     const computed = getComputedStyle(this.element);
     const radius = parseFloat(computed.borderTopLeftRadius) || Math.min(width, height) * 0.5;
+    if (!this.reference) lightRim(this.element, width, height, radius);
+    if (this.surfaceOnly || !this.filter) {
+      this.element.dataset.liquidReady = 'true';
+      return;
+    }
     // InteractiveHighlight.kt uses radius = size.minDimension * 1.5. Cache it
     // from untransformed layout size so press scaling cannot feed back into glow size.
     this.setCssVar('--lg-interactive-radius', `${(Math.min(width, height) * 1.5).toFixed(2)}px`);
@@ -1073,6 +1117,21 @@ function glassTargetsWithin(root = document) {
   return targets;
 }
 
+// Safari and Firefox cannot run an SVG filter on the backdrop. They get the
+// native blur from CSS and the same lit rim.
+let plainObserver = null;
+function lightPlainGlass(root, selector = '.liquid-glass') {
+  plainObserver ||= new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (!target.isConnected) { plainObserver.unobserve(target); continue; }
+      const width = target.offsetWidth;
+      const height = target.offsetHeight;
+      if (width && height) lightRim(target, width, height, parseFloat(getComputedStyle(target).borderTopLeftRadius) || height / 2);
+    }
+  });
+  for (const element of root?.querySelectorAll?.(selector) || []) if (!element.closest('.catalog-canvas')) plainObserver.observe(element);
+}
+
 function ensureLazyObserver() {
   if (lazyObserver || !('IntersectionObserver' in window)) return lazyObserver;
   lazyObserver = new IntersectionObserver((entries) => {
@@ -1101,6 +1160,7 @@ export async function hydrateLiquidGlass(root = document) {
   const profile = currentProfile || detectGlassProfile();
   currentProfile = profile;
   document.documentElement.dataset.glassProfile = profile.name;
+  lightPlainGlass(root, '.os-glass');
 
   if (new URLSearchParams(location.search).has('layout-test')) {
     markGlassFallback('test');
@@ -1108,6 +1168,7 @@ export async function hydrateLiquidGlass(root = document) {
   }
   if (!supportsSvgBackdropFilter()) {
     markGlassFallback('svg-backdrop');
+    lightPlainGlass(root);
     return [];
   }
 

@@ -15,6 +15,7 @@ html[data-theme='dark'] {
   --glass-sheen: rgba(255, 255, 255, 0.17);
   --glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.34);
   --glass-panel: 17 19 23;
+  --glass-float: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 40px rgba(0, 0, 0, 0.42);
 }
 html[data-theme='light'] {
   --glass-fill: rgba(255, 255, 255, 0.62);
@@ -24,6 +25,7 @@ html[data-theme='light'] {
   --glass-sheen: rgba(255, 255, 255, 0.95);
   --glass-shadow: 0 14px 36px rgba(24, 36, 58, 0.07);
   --glass-panel: 251 252 254;
+  --glass-float: 0 1px 2px rgba(24, 36, 58, 0.08), 0 12px 34px rgba(24, 36, 58, 0.14);
 }
 
 /* The scene. Still, so nothing above it has to be redrawn while idle. */
@@ -126,7 +128,7 @@ html[data-site-glass='on'] .site-liquid-action.catalog-button:not(.catalog-butto
     radial-gradient(circle var(--lg-interactive-radius, 84px) at var(--lg-pointer-x, 50%) var(--lg-pointer-y, 50%), rgb(255 255 255 / calc(var(--lg-press-alpha, 0) * 1.6)), transparent),
     var(--glass-fill-strong) !important;
   color: var(--text-primary);
-  box-shadow: inset 0 1px 0 var(--glass-sheen), inset 0 0 0 1px var(--glass-line), 0 6px 18px rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 22px rgba(0, 0, 0, 0.1) !important;
 }
 html[data-site-glass='on'] .site-liquid-action.catalog-button--tinted,
 html[data-site-glass='on'] .site-liquid-action.catalog-button--tinted.liquid-live {
@@ -168,10 +170,10 @@ html[data-site-glass='on'] .site-nav .site-nav__tabs .catalog-tabs__glass::befor
   opacity: 0;
 }
 html[data-site-glass='on'] .project-toolbar .project-filter-tabs .catalog-tabs__glass.liquid-live[data-glass-surface-only='true'] {
-  background: rgb(var(--glass-panel) / 0.66) !important;
-  box-shadow: inset 0 1px 0 var(--glass-sheen), inset 0 0 0 1px var(--glass-line), var(--glass-shadow) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.35) !important;
-  backdrop-filter: blur(20px) saturate(1.35) !important;
+  background: rgb(var(--glass-panel) / 0.56) !important;
+  box-shadow: var(--glass-float) !important;
+  -webkit-backdrop-filter: blur(9px) saturate(1.7) !important;
+  backdrop-filter: blur(9px) saturate(1.7) !important;
 }
 html[data-site-glass='on'] .stack__repo {
   background: var(--glass-fill-strong) !important;
@@ -184,17 +186,17 @@ html[data-site-glass='on'] main::before {
   position: fixed;
   inset: 0 0 auto;
   z-index: 17;
-  height: calc(var(--header-h) + 40px);
-  background: linear-gradient(to bottom, var(--glass-edge) 30%, transparent);
+  height: calc(var(--header-h) + 28px);
+  background: linear-gradient(to bottom, var(--glass-edge), transparent);
   pointer-events: none;
 }
 html[data-theme='dark'] {
-  --glass-edge: rgba(6, 8, 13, 0.92);
+  --glass-edge: rgba(6, 8, 13, 0.6);
 }
 html[data-theme='light'] {
-  --glass-edge: rgba(248, 249, 252, 0.94);
+  --glass-edge: rgba(248, 249, 252, 0.62);
 }
-html[data-site-glass='on']:is([data-over-stage='dark'], [data-over-stage='soft']) main::before,
+html[data-site-glass='on']:is([data-over-stage='dark'], [data-over-stage='soft'], [data-under='dark']) main::before,
 html[data-site-glass='on'] main:has(.macos27-sim, .ios27-sim, .glass-test)::before {
   display: none;
 }
@@ -208,7 +210,7 @@ html[data-site-glass='on'] :is(.stage--strata, .stage--duo) {
   --glass-line: rgba(255, 255, 255, 0.12);
   --glass-sheen: rgba(255, 255, 255, 0.2);
 }
-html[data-site-glass='on'][data-over-stage='dark'] :is(.site-nav, .mobile-menu) {
+html[data-site-glass='on']:is([data-over-stage='dark'], [data-under='dark']) :is(.site-nav, .mobile-menu) {
   --text-primary: #fff;
   --text-secondary: rgba(255, 255, 255, 0.78);
   --text-tertiary: rgba(255, 255, 255, 0.6);
@@ -223,13 +225,13 @@ html[data-site-glass='on'][data-over-stage='dark'] :is(.site-nav, .mobile-menu) 
   --glass-panel: 17 19 23;
   color: #fff;
 }
-html[data-site-glass='on'][data-over-stage='dark'] :is(.site-nav__backplate, .mobile-menu) {
+html[data-site-glass='on']:is([data-over-stage='dark'], [data-under='dark']) :is(.site-nav__backplate, .mobile-menu) {
   --lg-surface-rgb: 17 19 23 !important;
 }
-html[data-site-glass='on'][data-over-stage='dark'] .site-nav .catalog-tabs__indicator {
+html[data-site-glass='on']:is([data-over-stage='dark'], [data-under='dark']) .site-nav .catalog-tabs__indicator {
   --lg-surface-rgb: 255 255 255 !important;
 }
-html[data-site-glass='on'][data-over-stage='dark'] .site-nav .brand img {
+html[data-site-glass='on']:is([data-over-stage='dark'], [data-under='dark']) .site-nav .brand img {
   filter: invert(1) hue-rotate(180deg);
 }
 @media (max-width: 760px) {
