@@ -272,12 +272,6 @@ html[data-site-glass="on"] .activity-list{border-top-color:rgba(20,20,19,.12)}
 html[data-site-glass="on"] .activity-item{border-bottom-color:rgba(20,20,19,.1)}
 html[data-site-glass="on"] .activity-item:hover{background:rgba(255,255,255,.35)}
 html[data-site-glass="on"] .footer{background:rgba(250,249,245,.55);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-html[data-site-glass="on"] .project-drawer__surface{
-  background:rgb(250 249 245/var(--site-drawer-frost-alpha,.78));
-  border-color:rgba(255,255,255,.7);
-  -webkit-backdrop-filter:blur(var(--site-drawer-frost-blur,12px)) saturate(1.08);
-  backdrop-filter:blur(var(--site-drawer-frost-blur,12px)) saturate(1.08);
-}
 html[data-site-glass="on"] .mobile-menu a:hover,html[data-site-glass="on"] .mobile-menu a.is-current{background:rgba(255,255,255,.42)}
 html[data-site-glass="on"] .glass-switch--menu{border-top-color:rgba(20,20,19,.1)}
 

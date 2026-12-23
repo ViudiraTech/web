@@ -16,8 +16,14 @@ body[data-page='macos27'] #main {
 }
 :is(.macos27-sim, .ios27-sim) {
   --os-glass-rgb: 250 251 254;
-  --os-glass-a: 0.6;
-  --os-glass-blur: 26px;
+  --os-glass-a: 0.42;
+  --os-glass-blur: 13px;
+  /* The lens: how wide the curved edge is, how far it bends, how much it
+     splits colour. src/glass/liquid-glass.js reads these. */
+  --os-bezel: 24;
+  --os-bend: 78;
+  --os-prism: 0.7;
+  --os-vivid: 1.7;
   --os-rim: rgb(255 255 255 / 0.72);
   --os-rim-low: rgb(255 255 255 / 0.2);
   --os-edge: rgb(0 0 0 / 0.1);
@@ -67,7 +73,8 @@ body[data-page='macos27'] #main {
   flex: none;
 }
 
-/* Clear, bright-edged glass. One backdrop filter per floating panel. */
+/* Clear, bright-edged glass. Chromium bends the backdrop with an SVG lens that
+   liquid-glass.js sets inline; elsewhere the native blur below stays. */
 .os-glass {
   position: relative;
   background: rgb(var(--os-glass-rgb) / var(--os-glass-a));
@@ -97,21 +104,41 @@ body[data-page='macos27'] #main {
 .os-bake.is-baked {
   background: none;
 }
-.os-bake > canvas {
+.os-bake > :is(canvas, os-print) {
   position: absolute;
   inset: 0;
   z-index: -1;
   width: 100%;
   height: 100%;
 }
+/* Glass letters: the clock on both lock screens. */
+.os-letters {
+  position: relative;
+}
+.os-letters.is-baked > span {
+  opacity: 0;
+}
+.os-letters > :is(canvas, os-print) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+os-print {
+  display: block;
+  background: 50% / 100% 100% no-repeat;
+}
+:is(.os-bake, .os-letters) > canvas[hidden] {
+  display: none;
+}
 .is-opaque .os-bake {
   background: rgb(var(--os-glass-rgb));
 }
-.is-opaque .os-bake > canvas {
+.is-opaque .os-bake > :is(canvas, os-print) {
   display: none;
 }
 .is-opaque .os-glass {
   background: rgb(var(--os-glass-rgb));
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }

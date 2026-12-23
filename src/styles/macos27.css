@@ -7,7 +7,7 @@
   --mac-hover: rgb(0 0 0 / 0.055);
   --mac-content: #fff;
   --mac-raised: #f4f4f7;
-  --mac-side-a: 0.68;
+  --mac-side-a: 0.5;
   --mac-tool: rgb(255 255 255 / 0.9);
   --mac-accent: #0a7aff;
   --dock: 54px;
@@ -29,7 +29,7 @@
   --mac-hover: rgb(255 255 255 / 0.08);
   --mac-content: #1c1d21;
   --mac-raised: #292b30;
-  --mac-side-a: 0.72;
+  --mac-side-a: 0.56;
   --mac-tool: rgb(255 255 255 / 0.1);
 }
 .macos27-sim button {
@@ -80,7 +80,6 @@
 .mac-widget {
   height: 158px;
   border-radius: 28px;
-  --os-glass-a: 0.42;
 }
 .mac-widget--clock {
   display: grid;
@@ -134,10 +133,12 @@
 }
 .mac-widget--weather {
   padding: 16px;
-  background: linear-gradient(rgb(32 118 226 / 0.9), rgb(104 184 246 / 0.86));
   color: #fff;
 }
-[data-appearance='dark'] .mac-widget--weather {
+.mac-widget--weather:not(.is-baked) {
+  background: linear-gradient(rgb(32 118 226 / 0.9), rgb(104 184 246 / 0.86));
+}
+[data-appearance='dark'] .mac-widget--weather:not(.is-baked) {
   background: linear-gradient(rgb(18 34 74 / 0.9), rgb(48 76 132 / 0.86));
 }
 .mac-widget--weather span {
@@ -472,21 +473,38 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 208px;
+  width: 200px;
+  margin: 7px 0 7px 7px;
+  border-radius: 14px;
   background: rgb(var(--os-glass-rgb) / var(--mac-side-a));
-  -webkit-backdrop-filter: blur(var(--os-glass-blur)) saturate(1.7);
-  backdrop-filter: blur(var(--os-glass-blur)) saturate(1.7);
-  border-right: 0.5px solid var(--mac-line);
+  /* The window fills the gap around the pane and stays open behind it. */
+  box-shadow: 0 0 0 12px var(--mac-content), inset 0 0 0 0.5px var(--mac-line);
+  --os-bezel: 20;
+  --os-bend: 70;
+  /* Splitting colour costs three passes. On a pane this tall it is not worth
+     the frames; small and passing panes keep it. */
+  --os-prism: 0;
+}
+.mac-side::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 3px 14px rgb(8 14 30 / 0.16), 0 0 1px rgb(8 14 30 / 0.3);
+  pointer-events: none;
 }
 .mac-window:not(.is-front) .mac-side,
 .is-opaque .mac-side {
   background: var(--mac-raised);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+}
+/* Only the window in front keeps its lenses. */
+.mac-window:not(.is-front) .os-glass {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .mac-side__top {
   flex: none;
-  height: 50px;
+  height: 44px;
 }
 .mac-side__list {
   flex: 1;
@@ -530,16 +548,35 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  position: relative;
   min-width: 0;
   background: var(--mac-content);
 }
+/* The toolbar floats: content scrolls under it and fades towards the top. */
 .mac-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
   display: flex;
-  flex: none;
   align-items: center;
   gap: 10px;
   height: 50px;
   padding: 0 12px;
+}
+.mac-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -22px;
+  z-index: -1;
+  background: linear-gradient(var(--mac-content) 8%, color-mix(in srgb, var(--mac-content) 62%, transparent) 52%, transparent);
+  pointer-events: none;
+}
+:is(.is-calc, .is-about, .is-term) .mac-bar {
+  position: relative;
+  flex: none;
+}
+:is(.is-calc, .is-about, .is-term) .mac-bar::before {
+  content: none;
 }
 .mac-bar.has-lights {
   padding-left: 88px;
@@ -558,15 +595,26 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  padding-top: 50px;
   overflow: hidden;
+}
+.is-term .mac-body {
+  padding-top: 0;
+}
+/* Small capsules: a tighter, clearer lens than the big panes. */
+:is(.mac-tools, .mac-search, .mac-address, .mac-pill, .mac-compose) {
+  --os-bezel: 13;
+  --os-bend: 34;
+  --os-glass-blur: 2.4px;
+  --os-prism: 1;
+  background: rgb(var(--os-glass-rgb) / 0.46);
+  box-shadow: 0 0 0 0.5px var(--mac-line), 0 3px 14px rgb(8 14 30 / 0.13);
 }
 .mac-tools {
   display: inline-flex;
   flex: none;
   padding: 0 3px;
   border-radius: 18px;
-  background: var(--mac-tool);
-  box-shadow: 0 0 0 0.5px var(--mac-line), 0 2px 10px rgb(0 0 0 / 0.08);
 }
 .mac-tool {
   display: grid;
@@ -592,8 +640,6 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 16px;
-  background: var(--mac-tool);
-  box-shadow: 0 0 0 0.5px var(--mac-line), 0 2px 10px rgb(0 0 0 / 0.08);
   color: var(--mac-text-2);
 }
 .mac-search {
@@ -617,8 +663,6 @@
   height: 32px;
   padding: 0 14px;
   border-radius: 16px;
-  background: var(--mac-tool);
-  box-shadow: 0 0 0 0.5px var(--mac-line), 0 2px 10px rgb(0 0 0 / 0.08);
 }
 .mac-grip {
   position: absolute;
@@ -639,14 +683,18 @@
   position: absolute;
   z-index: 19;
   border-radius: 22px;
-  --os-glass-a: 0.26;
-  --os-glass-blur: 5px;
+  --os-glass-a: 0.16;
+  --os-glass-blur: 3px;
+  --os-bezel: 34;
+  --os-bend: 110;
   opacity: 0;
   pointer-events: none;
-  transition: left 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), top 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), width 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), height 0.28s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.18s;
+  transform: scale(0.94);
+  transition: transform 0.32s cubic-bezier(0.2, 1.1, 0.3, 1), opacity 0.18s;
 }
 .mac-snap.is-on {
   opacity: 1;
+  transform: none;
 }
 
 /* Mission Control */
@@ -774,7 +822,7 @@ html:not([data-glass='svg']) .mac-dock__glass {
   grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
   align-content: start;
   gap: 18px 4px;
-  padding: 10px 14px 20px;
+  padding: 60px 14px 20px;
   overflow: auto;
   outline: 0;
 }
@@ -895,10 +943,14 @@ html:not([data-glass='svg']) .mac-dock__glass {
   height: 100%;
   border: 0;
 }
+.mac-web iframe {
+  top: 50px;
+  height: calc(100% - 50px);
+}
 .mac-start {
   height: 100%;
   overflow: auto;
-  padding: 44px clamp(28px, 12%, 140px);
+  padding: 88px clamp(28px, 12%, 140px) 44px;
   background: var(--mac-raised);
 }
 .mac-start h3 {
@@ -1001,7 +1053,7 @@ html:not([data-glass='svg']) .mac-dock__glass {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 8px 18px 12px;
+  padding: 58px 18px 12px;
   overflow: auto;
 }
 .mac-chat time {
@@ -1069,8 +1121,6 @@ html:not([data-glass='svg']) .mac-dock__glass {
   height: 36px;
   padding: 0 4px 0 15px;
   border-radius: 18px;
-  background: var(--mac-content);
-  box-shadow: 0 0 0 1px var(--mac-line), 0 3px 12px rgb(0 0 0 / 0.06);
 }
 .mac-compose input {
   flex: 1;
@@ -1089,6 +1139,7 @@ html:not([data-glass='svg']) .mac-dock__glass {
 .mac-photos {
   position: absolute;
   inset: 0;
+  padding-top: 50px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   align-content: start;
@@ -1149,7 +1200,7 @@ html:not([data-glass='svg']) .mac-dock__glass {
 }
 .mac-calendar {
   position: absolute;
-  inset: 0;
+  inset: 50px 0 0;
   display: grid;
   grid-template: 24px repeat(6, 1fr) / repeat(7, 1fr);
 }
@@ -1254,7 +1305,7 @@ html:not([data-glass='svg']) .mac-dock__glass {
   position: absolute;
   inset: 0;
   overflow: auto;
-  padding: 4px 24px 96px;
+  padding: 54px 24px 96px;
 }
 .mac-albums section {
   display: grid;
@@ -1559,7 +1610,7 @@ html:not([data-glass='svg']) .mac-dock__glass {
   position: absolute;
   inset: 0;
   overflow: auto;
-  padding: 4px 20px 24px;
+  padding: 54px 20px 24px;
 }
 .mac-prefs section {
   border-radius: 14px;
@@ -1664,18 +1715,11 @@ html:not([data-glass='svg']) .mac-dock__glass {
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
   width: 324px;
-  padding: 12px;
-  border-radius: 28px;
-  transform-origin: 78% 0;
 }
 .mac-cc__cell {
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.46);
-  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.4), 0 1px 4px rgb(0 0 0 / 0.05);
-}
-[data-appearance='dark'] .mac-cc__cell {
-  background: rgb(255 255 255 / 0.1);
-  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  border-radius: 24px;
+  --os-bezel: 22;
+  --os-bend: 72;
 }
 .mac-cc__net {
   grid-column: span 2;
@@ -1763,14 +1807,19 @@ html:not([data-glass='svg']) .mac-dock__glass {
 }
 .mac-cc__exit {
   grid-column: 1 / -1;
-  height: 26px;
-  border-radius: 13px;
-  color: var(--mac-text-2);
+  justify-self: center;
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 17px;
   font-size: 12px;
   text-align: center;
+  --os-bezel: 13;
+  --os-bend: 34;
 }
-.mac-cc__exit:hover {
-  background: var(--mac-hover);
+
+/* Panes that carry text over whatever is open */
+:is(.mac-menu, .mac-spot, .mac-banner, .mac-nc article, .mac-nc section:not(.is-sky), .mac-cc__cell, .mac-cc__exit).os-glass {
+  background: rgb(var(--os-glass-rgb) / calc(var(--os-glass-a) + 0.13));
 }
 
 /* Banners and Notification Center */
@@ -1842,7 +1891,7 @@ html:not([data-glass='svg']) .mac-dock__glass {
   color: var(--mac-text);
 }
 .mac-nc .is-sky {
-  background: linear-gradient(rgb(32 118 226 / 0.92), rgb(104 184 246 / 0.88));
+  background: linear-gradient(rgb(32 118 226 / 0.72), rgb(104 184 246 / 0.58));
   color: #fff;
 }
 .mac-nc .is-sky :is(small, p) {
@@ -2042,10 +2091,17 @@ html:not([data-glass='svg']) .mac-dock__glass {
   align-content: space-between;
   justify-items: center;
   padding: 9vh 0 10vh;
-  background: rgb(12 20 40 / 0.16);
-  -webkit-backdrop-filter: blur(34px) saturate(1.5);
-  backdrop-filter: blur(34px) saturate(1.5);
   text-align: center;
+}
+.mac-cover.is-lock > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mac-lock {
+  position: relative;
 }
 .mac-lock small {
   display: block;
@@ -2054,12 +2110,17 @@ html:not([data-glass='svg']) .mac-dock__glass {
 }
 .mac-lock strong {
   display: block;
-  font-size: 118px;
-  font-weight: 600;
+  padding: 0 24px;
+  font-size: 168px;
+  font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.03em;
   color: rgb(255 255 255 / 0.84);
   font-variant-numeric: tabular-nums;
+}
+.mac-lock__user {
+  padding: 18px 30px 16px;
+  border-radius: 30px;
 }
 .mac-lock__user i {
   display: grid;

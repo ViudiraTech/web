@@ -20,6 +20,8 @@ export function siteAction({
   external = false,
   className = '',
   sampleMode = '',
+  // Lies on a picture or a running scene, so it gets a lens that bends it.
+  scene = false,
   attributes = '',
 } = {}) {
   const target = external ? '_blank' : '';
@@ -28,15 +30,14 @@ export function siteAction({
   if (isSiteLiquidEnabled()) {
     return liquidButton({
       label,
-      preset: LIQUID_PRESETS[variant] || LIQUID_PRESETS.secondary,
+      preset: scene ? 'site-stage-button' : LIQUID_PRESETS[variant] || LIQUID_PRESETS.secondary,
       className: [
         variant === 'primary' ? 'catalog-button--tinted' : '',
         'site-liquid-action',
         compact ? 'site-liquid-action--compact' : '',
         className,
       ].filter(Boolean).join(' '),
-      backdrop: 'ambient',
-      sampleMode,
+      ...(scene ? { live: true, inlineLive: true } : { backdrop: 'ambient', sampleMode }),
       href,
       target,
       rel,

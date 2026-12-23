@@ -20,7 +20,7 @@ export function hero(name = 'home') {
           <p class="stage__deck">${phrases(deck)}</p>
           <div class="button-row">
             ${siteAction({ label: action.label, href: action.href, attributes: action.jump ? `data-jump="${action.jump}"` : '', variant: 'primary' })}
-            ${siteAction({ label: `${icons.github(17)} 在 GitHub 上查看`, href: ORG.github, external: true })}
+            ${siteAction({ label: `${icons.github(17)} 在 GitHub 上查看`, href: ORG.github, external: true, scene: true })}
           </div>
         </div>
         ${steps.length ? `<div class="stage__steps">

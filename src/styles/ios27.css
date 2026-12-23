@@ -1,5 +1,10 @@
 /* iOS 27 easter egg. Markup: src/components/ios27-sim.js */
 .ios27-sim {
+  --os-glass-a: 0.36;
+  --os-glass-blur: 9px;
+  --os-bezel: 20;
+  --os-bend: 62;
+  --os-prism: 0;
   --ios-bg: #f2f2f7;
   --ios-cell: #fff;
   --ios-text: #000;
@@ -78,13 +83,16 @@ body[data-page='macos27'] #main:has(.is-held) {
   opacity: 0;
 }
 .ios-toast {
-  position: absolute;
+  position: absolute !important;
   bottom: 118px;
   left: 50%;
   z-index: 90;
   padding: 11px 18px;
   border-radius: 22px;
-  background: rgb(28 30 36 / 0.92);
+  --os-glass-rgb: 22 24 30;
+  --os-glass-a: 0.56;
+  --os-bezel: 14;
+  --os-bend: 40;
   color: #fff;
   font-size: 15px;
   white-space: nowrap;
@@ -92,6 +100,10 @@ body[data-page='macos27'] #main:has(.is-held) {
   pointer-events: none;
   transform: translate3d(-50%, 10px, 0);
   transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.ios-toast:not(.is-on) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .ios-toast.is-on {
   opacity: 1;
@@ -161,7 +173,6 @@ body[data-page='macos27'] #main:has(.is-held) {
   padding: 15px 16px;
   overflow: hidden;
   border-radius: 24px;
-  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.35), 0 6px 18px rgb(0 0 0 / 0.12);
   line-height: 1.25;
 }
 .ios-widget b {
@@ -181,10 +192,10 @@ body[data-page='macos27'] #main:has(.is-held) {
   font-size: 12px;
   font-weight: 500;
 }
-.ios-widget.is-weather {
+.ios-widget.is-weather:not(.is-baked) {
   background: linear-gradient(#1f74e0, #6fbdf8);
 }
-[data-appearance='dark'] .ios-widget.is-weather {
+[data-appearance='dark'] .ios-widget.is-weather:not(.is-baked) {
   background: linear-gradient(#12244f, #3a5f9f);
 }
 .ios-widget.is-weather svg {
@@ -192,11 +203,9 @@ body[data-page='macos27'] #main:has(.is-held) {
   color: #ffd84a;
 }
 .ios-widget.is-calendar {
-  background: rgb(255 255 255 / 0.94);
   color: #000;
 }
 [data-appearance='dark'] .ios-widget.is-calendar {
-  background: rgb(28 28 30 / 0.92);
   color: #fff;
 }
 .ios-widget.is-calendar b {
@@ -296,8 +305,6 @@ body[data-page='macos27'] #main:has(.is-held) {
   width: 100%;
   height: 44px;
   border-radius: 22px;
-  background: rgb(255 255 255 / 0.22);
-  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.3);
 }
 .ios-library {
   display: grid;
@@ -315,8 +322,6 @@ body[data-page='macos27'] #main:has(.is-held) {
   width: 100%;
   padding: 14px;
   border-radius: 28px;
-  background: rgb(255 255 255 / 0.24);
-  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.3);
 }
 .ios-library section > b {
   display: block;
@@ -338,6 +343,11 @@ body[data-page='macos27'] #main:has(.is-held) {
 .ios-spot,
 .ios-menu-bg {
   background: linear-gradient(rgb(18 22 32 / var(--dim, 0.3)) 0 0), var(--ios-fog, none) 50% / 100% 100% no-repeat, #39435a;
+}
+.ios-cc,
+.ios-spot {
+  --dim: 0.42;
+  background: linear-gradient(rgb(18 22 32 / var(--dim)) 0 0), var(--ios-mist, none) 50% / 100% 100% no-repeat, #39435a;
 }
 .ios-veil {
   position: absolute;
@@ -390,9 +400,15 @@ body[data-page='macos27'] #main:has(.is-held) {
   will-change: transform;
 }
 /* Bars stop sampling what is behind them while the whole screen is in motion. */
-.ios-card.is-away :is(.os-glass, .liquid-glass) {
+.ios-card:is(.is-away, :not(.is-shown)) :is(.os-glass, .liquid-glass) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+.ios-card .os-glass {
+  transition: background-color 0.16s ease;
+}
+.ios-card.is-away .os-glass {
+  background-color: rgb(var(--os-glass-rgb) / 0.86);
 }
 .ios-card__screen {
   position: absolute;
@@ -665,11 +681,7 @@ body[data-page='macos27'] #main:has(.is-held) {
   line-height: 1.1;
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
-  background: linear-gradient(168deg, rgb(255 255 255 / 0.96), rgb(255 255 255 / 0.62) 55%, rgb(255 255 255 / 0.84));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-stroke: 0.6px rgb(255 255 255 / 0.5);
+  color: rgb(255 255 255 / 0.84);
 }
 .ios-lock__widgets {
   display: flex;
@@ -706,7 +718,6 @@ body[data-page='macos27'] #main:has(.is-held) {
   padding: 13px 14px;
   overflow: hidden;
   border-radius: 24px;
-  --os-glass-a: 0.44;
   color: #111;
 }
 [data-appearance='dark'] .ios-notes article {
@@ -758,8 +769,9 @@ body[data-page='macos27'] #main:has(.is-held) {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  --os-glass-a: 0.2;
-  --os-glass-blur: 14px;
+}
+.ios-lock__actions button.is-on > :is(canvas, os-print) {
+  display: none;
 }
 .ios-lock__actions button.is-on {
   background: #fff;
@@ -807,8 +819,12 @@ body[data-page='macos27'] #main:has(.is-held) {
 }
 .ios-cc__grid > * {
   border-radius: 34px;
+}
+.ios-cc__grid > :not(.is-baked) {
   background: rgb(255 255 255 / 0.17);
-  box-shadow: inset 0 0 0 0.6px rgb(255 255 255 / 0.24), inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+.ios-cc__grid > .is-on > :is(canvas, os-print) {
+  display: none;
 }
 .ios-cc__net,
 .ios-cc__music {
@@ -836,19 +852,20 @@ body[data-page='macos27'] #main:has(.is-held) {
 .ios-cc__grid > .ios-cc__round {
   width: 100%;
 }
+.ios-cc__grid > .is-on,
 .ios-cc__round.is-on {
-  background: #fff;
+  background: #fff !important;
   color: #000;
 }
 .ios-cc__net .is-on {
-  background: var(--ios-blue);
+  background: var(--ios-blue) !important;
   color: #fff;
 }
 .ios-cc__net [data-cc-toggle='cellular'].is-on {
-  background: #30d158;
+  background: #30d158 !important;
 }
 .ios-cc__net [data-cc-toggle='airplane'].is-on {
-  background: #ff9f0a;
+  background: #ff9f0a !important;
 }
 .ios-cc button:active {
   filter: brightness(1.25);
@@ -860,6 +877,9 @@ body[data-page='macos27'] #main:has(.is-held) {
   justify-content: space-between;
   padding: 14px 12px 12px;
   line-height: 1.25;
+}
+.ios-cc__music > div {
+  display: contents;
 }
 .ios-cc__music img {
   width: 44px;
@@ -957,7 +977,6 @@ body[data-page='macos27'] #main:has(.is-held) {
   gap: 16px 0;
   padding: 18px 16px;
   border-radius: 28px;
-  background: rgb(255 255 255 / 0.16);
 }
 .ios-spot__photos {
   display: grid;
@@ -974,7 +993,6 @@ body[data-page='macos27'] #main:has(.is-held) {
   width: 100%;
   padding: 18px !important;
   border-radius: 24px;
-  background: rgb(255 255 255 / 0.16) !important;
   font-size: 22px !important;
 }
 .ios-spot__list > p {
@@ -983,7 +1001,7 @@ body[data-page='macos27'] #main:has(.is-held) {
   opacity: 0.6;
 }
 .ios-spot label {
-  position: absolute;
+  position: absolute !important;
   inset: auto 20px 28px;
   display: flex;
   align-items: center;
@@ -991,8 +1009,9 @@ body[data-page='macos27'] #main:has(.is-held) {
   height: 50px;
   padding: 0 18px;
   border-radius: 25px;
-  background: rgb(255 255 255 / 0.22);
-  box-shadow: inset 0 0 0 0.6px rgb(255 255 255 / 0.34);
+}
+.ios-spot .os-bake:not(.is-baked) {
+  background: rgb(255 255 255 / 0.18);
 }
 .ios-spot input {
   flex: 1;
@@ -1020,13 +1039,13 @@ body[data-page='macos27'] #main:has(.is-held) {
   position: absolute;
 }
 .ios-menu {
-  position: absolute;
+  position: absolute !important;
   width: 230px;
   overflow: hidden;
   border-radius: 26px;
-  background: var(--ios-cell);
+  --os-glass-a: 0.6;
+  --os-prism: 0.6;
   color: var(--ios-text);
-  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
 }
 .ios-menu button {
   display: block;
@@ -1093,8 +1112,10 @@ body[data-page='macos27'] #main:has(.is-held) {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--ios-round) !important;
-  box-shadow: inset 0 0 0 0.6px rgb(255 255 255 / 0.4), 0 2px 12px rgb(0 0 0 / 0.1);
+  --os-bezel: 13;
+  --os-bend: 36;
+  --os-glass-blur: 2px;
+  --os-prism: 0.8;
 }
 .ios-round:active {
   transform: scale(1.12);
@@ -1194,7 +1215,7 @@ button.ios-cell:active,
 }
 .ios27-app-tabbar .catalog-tabs__glass {
   --lg-surface-rgb: 252 252 254 !important;
-  --lg-surface-alpha: 0.72 !important;
+  --lg-surface-alpha: 0.42 !important;
 }
 :is([data-appearance='dark'], .is-dark-app) .ios27-app-tabbar .catalog-tabs__glass {
   --lg-surface-rgb: 44 45 50 !important;

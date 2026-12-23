@@ -20,8 +20,11 @@ function meta(label, value) {
 }
 
 export function drawerShell() {
+  // On a phone the sheet fills the screen and has no visible edge to bend.
+  const flat = window.matchMedia?.('(max-width: 760px)').matches ? ' data-glass-surface-only="true"' : '';
   return `<div class="drawer-backdrop" data-drawer-backdrop></div>
-    <aside class="project-drawer" aria-hidden="true" aria-label="项目详情" data-drawer>
+    <aside class="project-drawer" aria-hidden="true" aria-label="项目详情" data-drawer data-glass-settings-scope="site">
+      <span class="project-drawer__glass liquid-glass" data-glass-preset="site-sheet" data-glass-live="true"${flat} aria-hidden="true"></span>
       <div class="project-drawer__surface">
         ${closeButton()}
         <div class="project-drawer__content" data-drawer-content>

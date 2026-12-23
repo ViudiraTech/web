@@ -75,8 +75,9 @@ function liquidNavbar(current) {
           ariaLabel: 'ViudiraTech 主导航',
           live: true,
           // The bar behind it is already glass; glass on glass costs twice and
-          // reads worse.
+          // reads worse. Only the moving selection bends the labels.
           surfaceOnly: true,
+          indicatorPreset: 'site-tabs-lens',
           navigateOnDrag: true,
           // Backdrop Catalog light-theme selected capsule: Black 10%
           // fading to Black 3% while pressed. Keep 60% of authored alpha as

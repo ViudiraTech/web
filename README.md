@@ -25,7 +25,11 @@ ViudiraTech 官方开源社区网站。Vite + Vanilla JavaScript + GitHub API + 
 
 - 图标与符号在 `src/os27/icons.js` 中手绘，音乐由 `src/os27/player.js` 用 WebAudio 现场合成。
 - 壁纸与照片由 `scripts/render-wallpapers.mjs` 渲染，输出到 `public/assets/os27/`。
-- 移动与缩放只使用 transform，每个系统同时只运行一块实时玻璃。iOS 的控制中心与程序坞使用预先烘焙的玻璃（`src/glass/baked-glass.js`），手势进行时不再重绘。
+- 两个系统共用一种玻璃，参数写在 `src/styles/os27.css`（`--os-bezel` 边缘宽度、`--os-bend` 弯折距离、`--os-glass-blur` 模糊、`--os-prism` 色散）：
+  - `.os-glass`：实时透镜，用于菜单、侧栏、工具栏胶囊、控制中心模块、通知与底栏，由 `src/glass/liquid-glass.js` 弯折背后的内容；
+  - `.os-bake`：贴在壁纸上不动的玻璃，由 `src/glass/baked-glass.js` 渲染一次，稳定后换成普通图片，不占合成层；
+  - `.os-letters`：锁屏时钟的玻璃字。
+- 移动与缩放只使用 transform。iOS 手势进行时底栏停止采样；macOS 只有最前面的窗口运行透镜。
 - 在手机上，屏幕底部与两侧留给系统手势：主屏幕手势从模拟器的横条处开始，系统的返回手势先在模拟器内后退一步，连续两次才会离开。
 
 ## Liquid Glass 开关
@@ -95,7 +99,7 @@ Liquid UI Lab 与设置页使用同一个 `src/components/liquid-slider.js`。�
 1. 所有 filter 共用一个隐藏 SVG `<defs>` root；
 2. rounded-rect SDF displacement map 按几何尺寸缓存；
 3. 静态 Catalog Button / panel 使用局部背景 sample；
-4. Toggle / Slider 空闲时不执行无意义 lens；
+4. Toggle / Slider / 标签栏选中块空闲时不执行无意义 lens，按下或移动时才放大并弯折文字；
 5. blur 放在 SVG filter primitive 内，动画时不重写整条 filter string；
 6. 屏幕外玻璃通过 IntersectionObserver suspend；
 7. SPA 路由只销毁旧 `<main>` 内的 controller，Header controller 永久保留；
@@ -137,7 +141,7 @@ Vite 已改为 single-entry SPA build。Hash routing 不需要 GitHub Pages 提�
 
 ## Project Drawer
 
-- Drawer 外壳使用单层 CSS 毛玻璃（`backdrop-filter: blur() saturate()`），不运行 SVG displacement / lens。
+- Drawer 外壳是一块独立的玻璃底板（`.project-drawer__glass`）：桌面端弯折边缘处的页面，手机端铺满屏幕、看不到边缘，只用 CSS 毛玻璃。
 - 内部长内容与滚动区域不参与光学滤镜，避免滚动时反复重绘大面积折射。
 - Drawer 毛玻璃仍响应设置页的站点透明度与模糊度。
 - 关闭按钮继续复用共享 LiquidButton；快速点击会完成可见按压脉冲并等待回弹稳定后再关闭 Drawer。

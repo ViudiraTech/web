@@ -210,7 +210,40 @@ function makeLayer(className) {
   return layer;
 }
 
+// Chrome of the simulated systems. The material is written in CSS (os27.css):
+// how thick the bezel is, how far it bends, how much it diffuses.
+function systemMaterial(element, profile) {
+  const style = getComputedStyle(element);
+  const read = (name, fallback) => {
+    const value = parseFloat(style.getPropertyValue(name));
+    return Number.isFinite(value) ? value : fallback;
+  };
+  const prism = read('--os-prism', 0);
+  return {
+    mapResolution: Math.max(profile.mapResolution, 0.82),
+    lensHeight: read('--os-bezel', 24),
+    lensAmount: read('--os-bend', 64),
+    zoom: read('--os-zoom', 0),
+    blur: read('--os-glass-blur', 12),
+    vibrancy: read('--os-vivid', 1.7),
+    brightness: 1,
+    chromaticAberration: prism > 0,
+    prism,
+    aberrationStrength: 1,
+    depthEffect: 0,
+    surfaceRgb: '255 255 255',
+    surfaceAlpha: 0,
+    tintRgb: '255 255 255',
+    tintAlpha: 0,
+    highlightAlpha: 1,
+    innerShadowAlpha: 0,
+    outerShadowAlpha: 0,
+    intensity: 1,
+  };
+}
+
 function presetFor(element, profile) {
+  if (element.classList.contains('os-glass')) return systemMaterial(element, profile);
   const preset = element.dataset.glassPreset || 'default';
   const base = {
     mapResolution: profile.mapResolution,
@@ -245,7 +278,7 @@ function presetFor(element, profile) {
     'macos-toolbar': { lensHeight: 13, lensAmount: 31, blur: 3.4, vibrancy: 1.27, brightness: 1.065, depthEffect: 0.19, surfaceRgb: '248 250 252', surfaceAlpha: 0.14, highlightAlpha: 1, innerShadowAlpha: 0.052, outerShadowAlpha: 0.078, mapResolution: Math.min(profile.mapResolution, 0.68) },
     'macos-control': { lensHeight: 12, lensAmount: 34, blur: 1.8, vibrancy: 1.24, brightness: 1.06, depthEffect: 0.23, surfaceRgb: '250 251 252', surfaceAlpha: 0.105, highlightAlpha: 1, innerShadowAlpha: 0.058, outerShadowAlpha: 0.092, mapResolution: Math.min(profile.mapResolution, 0.66) },
     'macos-clear-control': { lensHeight: 13, lensAmount: 39, blur: 0.55, vibrancy: 1.22, brightness: 1.065, depthEffect: 0.27, chromaticAberration: true, aberrationStrength: 0.6, surfaceRgb: '250 251 252', surfaceAlpha: 0.035, highlightAlpha: 1, innerShadowAlpha: 0.06, outerShadowAlpha: 0.105, mapResolution: Math.min(profile.mapResolution, 0.66) },
-    'macos-dock': { lensHeight: 22, lensAmount: 48, blur: 5.4, vibrancy: 1.31, brightness: 1.075, depthEffect: 0.26, surfaceRgb: '247 250 252', surfaceAlpha: 0.145, highlightAlpha: 1, innerShadowAlpha: 0.052, outerShadowAlpha: 0.15, mapResolution: Math.min(profile.mapResolution, 0.70) },
+    'macos-dock': { lensHeight: 26, lensAmount: 84, blur: 3.2, vibrancy: 1.31, brightness: 1.075, depthEffect: 0.26, surfaceRgb: '247 250 252', surfaceAlpha: 0.145, highlightAlpha: 1, innerShadowAlpha: 0.052, outerShadowAlpha: 0.15, mapResolution: Math.min(profile.mapResolution, 0.70) },
     'macos-popover': { lensHeight: 24, lensAmount: 54, blur: 6.2, vibrancy: 1.36, brightness: 1.085, depthEffect: 0.31, surfaceRgb: '247 249 251', surfaceAlpha: 0.255, highlightAlpha: 1, innerShadowAlpha: 0.065, outerShadowAlpha: 0.19, mapResolution: Math.min(profile.mapResolution, 0.72) },
 
     // iOS 27 touch-first materials. The 27 refresh diffuses complex content more
@@ -271,6 +304,15 @@ function presetFor(element, profile) {
 
     'catalog-tabs-panel': { lensHeight: 24, lensAmount: 24, blur: 8, vibrancy: 1.08, surfaceRgb: '250 250 250', surfaceAlpha: 0.4, highlightAlpha: 1, innerShadowAlpha: 0.05, outerShadowAlpha: 0.09, mapResolution: Math.max(profile.mapResolution, 0.82) },
     'catalog-tab-indicator': { lensHeight: 10, lensAmount: 14, blur: 0, chromaticAberration: true, surfaceRgb: '0 0 0', surfaceAlpha: 0.10, highlightAlpha: 0, innerShadowAlpha: 0, outerShadowAlpha: 0, intensity: 0, mapResolution: Math.max(profile.mapResolution, 0.82) },
+
+    // The site's own tab bars. The bar bends the page passing under it; the
+    // selection is a tint at rest and becomes a magnifier while it moves.
+    'site-tabs-panel': { lensHeight: 22, lensAmount: 60, blur: 3.6, vibrancy: 1.6, surfaceRgb: '250 250 250', surfaceAlpha: 0.4, highlightAlpha: 1, innerShadowAlpha: 0.03, outerShadowAlpha: 0.1 },
+    'site-tabs-lens': { lensHeight: 18, lensAmount: 15, zoom: 0.16, prism: 0.6, blur: 0, vibrancy: 1.12, chromaticAberration: true, surfaceRgb: '0 0 0', surfaceAlpha: 0.10, highlightAlpha: 0, innerShadowAlpha: 0, outerShadowAlpha: 0, intensity: 0, mapResolution: 1 },
+    // The project sheet: large, so only its edge bends.
+    'site-sheet': { lensHeight: 34, lensAmount: 84, blur: 14, vibrancy: 1.5, surfaceRgb: '250 250 250', surfaceAlpha: 0.76, highlightAlpha: 1, innerShadowAlpha: 0.02, outerShadowAlpha: 0 },
+    // Buttons over a moving scene.
+    'site-stage-button': { lensHeight: 15, lensAmount: 46, blur: 2, vibrancy: 1.35, brightness: 1.05, depthEffect: 0.2, chromaticAberration: true, surfaceAlpha: 0.08, highlightAlpha: 1 },
 
     // Backdrop Catalog DialogContent.kt (light theme): RoundedRectangle(48dp),
     // colorControls(brightness=.2, saturation=1.5), blur(16), lens(24,48, depth).
@@ -323,7 +365,7 @@ const PRISM_TAPS = [
   { name: 'b', gain: -0.14, weights: [0, 0, 1] },
 ];
 
-function createFilter(id, chromatic, spectral) {
+function createFilter(id, chromatic, spectral, prism = 1) {
   const defs = ensureSharedDefs();
   const filter = document.createElementNS(SVG_NS, 'filter');
   filter.setAttribute('id', id);
@@ -379,7 +421,7 @@ function createFilter(id, chromatic, spectral) {
     let sum = '';
     for (const tap of spectral ? SPECTRAL_TAPS : PRISM_TAPS) {
       const disp = makeDisp(`${tap.name}Disp`, spectral ? tap.name : 'base');
-      disp.glassGain = 1 + (tap.gain || 0);
+      disp.glassGain = 1 + (tap.gain || 0) * prism;
       nodes.displacements.push(disp);
       const matrix = document.createElementNS(SVG_NS, 'feColorMatrix');
       matrix.setAttribute('in', `${tap.name}Disp`);
@@ -439,7 +481,7 @@ const MAP_PIXELS = 42000;
 
 function mapsFor(width, height, radius, config, spectral) {
   const res = Math.min(clamp(config.mapResolution, 0.42, 1), Math.max(0.3, Math.sqrt(MAP_PIXELS / Math.max(width * height, 1))));
-  const key = [width, height, Math.round(radius * 10), config.lensHeight, config.lensAmount, Math.round((config.depthEffect || 0) * 1000), spectral ? (config.chromaticAberration ? 1 : 2) : 0, Math.round((config.aberrationStrength || 0) * 1000), Math.round(res * 100)].join(':');
+  const key = [width, height, Math.round(radius * 10), config.lensHeight, config.lensAmount, Math.round((config.depthEffect || 0) * 1000), Math.round((config.zoom || 0) * 1000), spectral ? (config.chromaticAberration ? 1 : 2) : 0, Math.round((config.aberrationStrength || 0) * 1000), Math.round(res * 100)].join(':');
   if (mapCache.has(key)) return mapCache.get(key);
 
   const w = clamp(Math.round(width * res), 40, 1400);
@@ -456,7 +498,8 @@ function mapsFor(width, height, radius, config, spectral) {
   // Spectral taps reach base ± dispersion, which is at most twice the bevel
   // vector; give the 8-bit maps that much headroom so the red/purple ends are
   // not clipped.
-  const vectorScale = Math.max(Math.abs(amount), 1) * (chromatic ? 2 : 1);
+  const zoom = clamp(config.zoom || 0, 0, 0.4);
+  const vectorScale = Math.max(Math.abs(amount) + zoom * Math.max(halfW, halfH), 1) * (chromatic ? 2 : 1);
   const aberration = chromatic ? clamp(config.aberrationStrength ?? 1, 0, 1) : 0;
 
   const names = chromatic ? SPECTRAL_TAPS.map((tap) => tap.name) : ['base'];
@@ -511,8 +554,8 @@ function mapsFor(width, height, radius, config, spectral) {
         const ny = y / Math.max(halfH, 1);
         const radial = clamp(Math.hypot(nx, ny), 0, 1);
         const body = amount * clamp(config.depthEffect || 0, 0, .5) * (0.10 + radial * 0.16);
-        dx = -body * nx;
-        dy = -body * ny;
+        dx = -body * nx - zoom * x;
+        dy = -body * ny - zoom * y;
 
         if (inside < lensHeight) {
           // The Catalog demos keep Backdrop's own circle profile.
@@ -600,6 +643,7 @@ class LiquidBackdrop {
     this.siteSettingsScoped = element.dataset.glassSettingsScope === 'site' || Boolean(element.closest('[data-glass-settings-scope="site"]'));
     this.suspended = false;
     this.preset = element.dataset.glassPreset || 'default';
+    this.system = element.classList.contains('os-glass');
     const localSampleEligible = LOCAL_STATIC_PRESETS.has(this.preset) && element.dataset.glassLive !== 'true';
     const requestedBackdrop = element.dataset.glassBackdrop || '';
     const explicitBackdrop = requestedBackdrop === 'ambient' ? document.querySelector('#ambient') : null;
@@ -609,7 +653,7 @@ class LiquidBackdrop {
       && element.dataset.glassSampleMode === 'scroll-timeline'
       && supportsRootScrollTimeline();
     this.id = `viudira-liquid-${Math.random().toString(36).slice(2, 10)}`;
-    this.filter = this.surfaceOnly ? null : createFilter(this.id, this.config.chromaticAberration, this.reference);
+    this.filter = this.surfaceOnly ? null : createFilter(this.id, this.config.chromaticAberration, this.reference, this.config.prism);
     this.state = {
       intensity: Number(element.dataset.glassIntensity ?? this.config.intensity),
       blur: this.config.blur,
@@ -901,6 +945,8 @@ class LiquidBackdrop {
 
   scheduleUpdate() {
     clearTimeout(this.resizeTimer);
+    // System panels change size in one step: a list grows, a pane snaps.
+    if (this.system) { this.update(); return; }
     this.resizeTimer = window.setTimeout(() => this.update(), 100);
   }
 
@@ -981,7 +1027,7 @@ function setGlassLite(value) {
   if (glassLite === value) return;
   glassLite = value;
   document.documentElement.dataset.glassTier = value ? 'lite' : 'full';
-  window.removeEventListener('scroll', watchFrames);
+  window.removeEventListener('scroll', watchFrames, true);
   for (const controller of controllers) {
     controller.lastFilterMode = '';
     controller.applyFilterMode();
@@ -994,7 +1040,8 @@ function watchFrames() {
   governorFrames = [];
   governorRaf = requestAnimationFrame(governorTick);
 }
-window.addEventListener('scroll', watchFrames, { passive: true });
+// Capturing, so that lists scrolling inside a panel or a simulated app count too.
+window.addEventListener('scroll', watchFrames, { passive: true, capture: true });
 
 function ensureActivityObserver() {
   if (activityObserver || !('IntersectionObserver' in window)) return activityObserver;
@@ -1051,6 +1098,15 @@ export function refreshSiteGlassPreferences() {
     controller.lastFilterMode = '';
     controller.lastBlur = NaN;
     controller.applyVisualState();
+  }
+}
+
+/** The simulated systems let people set how clear the glass is. */
+export function refreshSystemGlass(root) {
+  for (const controller of controllers) {
+    if (!controller.system || !root.contains(controller.element)) continue;
+    const blur = parseFloat(getComputedStyle(controller.element).getPropertyValue('--os-glass-blur'));
+    if (Number.isFinite(blur)) controller.setState({ blur });
   }
 }
 
@@ -1112,15 +1168,15 @@ export function deactivateLiquidGlassElement(element) {
 
 function glassTargetsWithin(root = document) {
   const targets = [];
-  if (root instanceof Element && root.matches('.liquid-glass')) targets.push(root);
-  if (root?.querySelectorAll) targets.push(...root.querySelectorAll('.liquid-glass'));
+  if (root instanceof Element && root.matches('.liquid-glass, .os-glass')) targets.push(root);
+  if (root?.querySelectorAll) targets.push(...root.querySelectorAll('.liquid-glass, .os-glass'));
   return targets;
 }
 
 // Safari and Firefox cannot run an SVG filter on the backdrop. They get the
 // native blur from CSS and the same lit rim.
 let plainObserver = null;
-function lightPlainGlass(root, selector = '.liquid-glass') {
+function lightPlainGlass(root, targets = glassTargetsWithin(root)) {
   plainObserver ||= new ResizeObserver((entries) => {
     for (const { target } of entries) {
       if (!target.isConnected) { plainObserver.unobserve(target); continue; }
@@ -1129,7 +1185,7 @@ function lightPlainGlass(root, selector = '.liquid-glass') {
       if (width && height) lightRim(target, width, height, parseFloat(getComputedStyle(target).borderTopLeftRadius) || height / 2);
     }
   });
-  for (const element of root?.querySelectorAll?.(selector) || []) if (!element.closest('.catalog-canvas')) plainObserver.observe(element);
+  for (const element of targets) if (!element.closest('.catalog-canvas')) plainObserver.observe(element);
 }
 
 function ensureLazyObserver() {
@@ -1160,7 +1216,7 @@ export async function hydrateLiquidGlass(root = document) {
   const profile = currentProfile || detectGlassProfile();
   currentProfile = profile;
   document.documentElement.dataset.glassProfile = profile.name;
-  lightPlainGlass(root, '.os-glass');
+  lightPlainGlass(root, root.querySelectorAll('.os-rim'));
 
   if (new URLSearchParams(location.search).has('layout-test')) {
     markGlassFallback('test');

@@ -1,10 +1,10 @@
 import { systemTabs, systemToggle, systemSlider, bindSystemControls } from './liquid-system-controls.js';
 import { bindSystemGlassDynamics } from './system-glass-dynamics.js';
-import { hydrateLiquidGlass, destroyLiquidGlassWithin } from '../glass/liquid-glass.js';
+import { hydrateLiquidGlass, destroyLiquidGlassWithin, refreshSystemGlass } from '../glass/liquid-glass.js';
 import { SpringValue, queueCatalogRender } from '../animation/catalog-motion.js';
 import { escapeHtml } from '../utils/html.js';
 import { appIcon, appIconUrl, fileIconUrl, symbol } from '../os27/icons.js';
-import { createGlassBaker, fogUrl } from '../glass/baked-glass.js';
+import { bakePane, bakeText, createGlassBaker, fogUrl } from '../glass/baked-glass.js';
 import { animate, clamp, lerp, reducedMotion, setReducedMotion } from '../os27/motion.js';
 import { player, timeText, tracks } from '../os27/player.js';
 import { calculate, createCalculator } from '../os27/calculator.js';
@@ -62,21 +62,21 @@ export function ios27Simulator() {
     <div class="ios-home" data-home>
       <div class="ios-pages" data-pages>
         <div class="ios-page"><div class="ios-widgets">
-          <button class="ios-widget is-weather" type="button" data-launch="weather" data-as="weather"><b>${weather.city}</b><strong>${weather.now}°</strong>${symbol('sun', 17)}<small>${weather.text}<br />最高 ${weather.high}° 最低 ${weather.low}°</small></button>
-          <button class="ios-widget is-calendar" type="button" data-launch="calendar" data-as="calendar"><b>星期${weekdays[now.getDay()]}</b><strong>${now.getDate()}</strong>${today.map((e) => `<small style="--c:${e.color}"><i>${e.title}</i>${e.time}</small>`).join('')}</button>
+          <button class="ios-widget is-weather os-bake" data-bake="sky" type="button" data-launch="weather" data-as="weather"><b>${weather.city}</b><strong>${weather.now}°</strong>${symbol('sun', 17)}<small>${weather.text}<br />最高 ${weather.high}° 最低 ${weather.low}°</small></button>
+          <button class="ios-widget is-calendar os-bake" data-bake="paper" type="button" data-launch="calendar" data-as="calendar"><b>星期${weekdays[now.getDay()]}</b><strong>${now.getDate()}</strong>${today.map((e) => `<small style="--c:${e.color}"><i>${e.title}</i>${e.time}</small>`).join('')}</button>
           <span>天气</span><span>日历</span>
         </div><div class="ios-grid">${GRID.map((id) => launcher(id)).join('')}</div></div>
-        <div class="ios-page is-library"><button class="ios-library__search" type="button" data-spotlight>${symbol('search', 16)}App 资源库</button><div class="ios-library">${LIBRARY.map(([name, ids]) => `<section><div>${ids.map((id) => launcher(id, false)).join('')}</div><b>${name}</b></section>`).join('')}</div></div>
+        <div class="ios-page is-library"><button class="ios-library__search os-bake" data-bake="pill" type="button" data-spotlight>${symbol('search', 16)}App 资源库</button><div class="ios-library">${LIBRARY.map(([name, ids]) => `<section><div class="os-bake" data-bake="folder">${ids.map((id) => launcher(id, false)).join('')}</div><b>${name}</b></section>`).join('')}</div></div>
       </div>
       <button class="ios-pill os-bake" type="button" data-spotlight data-pill data-bake="pill">${symbol('search', 12)}<span>搜索</span><i class="is-on"></i><i></i></button>
       <div class="ios-dock" data-dockbar><span class="ios-dock__glass os-bake" data-bake="dock" aria-hidden="true"></span>${DOCK.map((id) => launcher(id, false)).join('')}</div>
     </div>
     <div class="ios-veil" data-veil></div>
     <div class="ios-apps" data-apps></div>
-    <div class="ios-spot" data-spot aria-hidden="true"><div class="ios-spot__list" data-spot-list></div><label>${symbol('search', 18)}<input type="text" placeholder="搜索" aria-label="搜索" autocomplete="off" spellcheck="false" enterkeyhint="go" /></label></div>
+    <div class="ios-spot" data-spot aria-hidden="true"><div class="ios-spot__list" data-spot-list></div><label class="os-bake" data-bake="field">${symbol('search', 18)}<input type="text" placeholder="搜索" aria-label="搜索" autocomplete="off" spellcheck="false" enterkeyhint="go" /></label></div>
     <div class="ios-cover" data-cover aria-label="锁定屏幕">
       ${walls('lock')}
-      <div class="ios-lock"><div class="ios-lock__date" data-lock-date></div><div class="ios-lock__time" data-lock-time></div>${lockWidgets()}</div>
+      <div class="ios-lock"><div class="ios-lock__date" data-lock-date></div><div class="ios-lock__time os-letters" data-lock-clock><span data-lock-time></span></div>${lockWidgets()}</div>
       <div class="ios-notes" data-notes>
         ${[['messages', '内核小组', '好，页表那段多看两眼。', '刚刚'], ['calendar', today[0].title, `今天 ${today[0].time} 开始`, '10 分钟前'], ['photos', '新的回忆', '雾海之上，6 张照片', '1 小时前']].map(([id, title, text, time]) => `<article class="os-bake" data-bake="note" data-note-app="${id}">${appIcon(id)}<div><b>${title}</b><p>${text}</p></div><time>${time}</time></article>`).join('')}
       </div>
@@ -89,7 +89,7 @@ export function ios27Simulator() {
     <button class="ios-island" type="button" data-island aria-label="灵动岛"></button>
     <div class="ios-homebar" data-homebar><i></i></div>
     <div class="ios-menu-layer" data-menu-layer></div>
-    <p class="ios-toast" data-toast role="status"></p>
+    <p class="ios-toast os-glass" data-toast role="status"></p>
   </section>${held ? '<p class="ios-chin" data-chin aria-hidden="true">从横条处上滑，不会退出浏览器</p>' : ''}`;
 }
 
@@ -120,7 +120,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   const running = new Map();
   const ready = new Map();
   const captured = [];
-  const state = { mode: 'home', app: null, locked: true, page: 0, brightness: 1, appearanceAuto: true };
+  const state = { mode: 'home', app: null, locked: true, page: 0, brightness: 1, glass: 30, appearanceAuto: true };
   const toggles = { airplane: false, cellular: true, wifi: true, bluetooth: true, focus: false, rotation: true, torch: false };
 
   const SPRING_APP = { stiffness: 210, dampingRatio: 0.84, threshold: 0.2 };
@@ -536,20 +536,20 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     if (body) body.style.transform = `translate3d(0,${((1 - v) * -46).toFixed(2)}px,0) scale(${(0.92 + 0.08 * v).toFixed(4)})`;
     root.classList.toggle('is-control', v > 0.5);
   }
-  const round = (id, icon, label) => `<button type="button" class="ios-cc__round${toggles[id] ? ' is-on' : ''}" data-cc-toggle="${id}" aria-label="${label}">${symbol(icon, 22)}</button>`;
+  const round = (id, icon, label, pane) => `<button type="button" class="ios-cc__round${toggles[id] ? ' is-on' : ''}${pane ? ' os-bake" data-bake="knob' : ''}" data-cc-toggle="${id}" aria-label="${label}">${symbol(icon, 22)}</button>`;
   function buildCC() {
     if (cc.firstElementChild) return;
     cc.innerHTML = `<div class="ios-cc__body"><header>${document.fullscreenEnabled ? '<button type="button" data-cc-full>全屏</button>' : ''}<button type="button" data-cc-exit aria-label="退出模拟器">${symbol('power', 22)}</button></header>
       <div class="ios-cc__grid">
-        <section class="ios-cc__net">${round('airplane', 'airplane', '飞行模式')}${round('cellular', 'cellular', '蜂窝数据')}${round('wifi', 'wifi', '无线局域网')}${round('bluetooth', 'bluetooth', '蓝牙')}</section>
-        <section class="ios-cc__music" data-cc-music></section>
-        ${round('rotation', 'rotation', '竖排方向锁定')}
-        <button type="button" class="ios-cc__round" data-cc-dark aria-label="深色模式">${symbol('appearance', 24)}</button>
-        <div class="ios-cc__fader" data-fader="brightness" role="slider" aria-label="亮度" tabindex="0"><i></i>${symbol('sun', 26)}</div>
-        <div class="ios-cc__fader" data-fader="volume" role="slider" aria-label="音量" tabindex="0"><i></i>${symbol('speaker', 26)}</div>
-        <button type="button" class="ios-cc__focus${toggles.focus ? ' is-on' : ''}" data-cc-toggle="focus"><i>${symbol('moon', 20)}</i><b>专注模式</b></button>
-        ${round('torch', 'torch', '手电筒')}
-        ${['clock', 'calculator', 'camera'].map((id) => `<button type="button" class="ios-cc__round" data-cc-app="${id}" aria-label="${LABELS[id]}">${symbol(id === 'clock' ? 'timer' : id, 24)}</button>`).join('')}
+        <section class="ios-cc__net os-bake" data-bake="module">${round('airplane', 'airplane', '飞行模式')}${round('cellular', 'cellular', '蜂窝数据')}${round('wifi', 'wifi', '无线局域网')}${round('bluetooth', 'bluetooth', '蓝牙')}</section>
+        <section class="ios-cc__music os-bake" data-bake="module"><div data-cc-music></div></section>
+        ${round('rotation', 'rotation', '竖排方向锁定', true)}
+        <button type="button" class="ios-cc__round os-bake" data-bake="knob" data-cc-dark aria-label="深色模式">${symbol('appearance', 24)}</button>
+        <div class="ios-cc__fader os-bake" data-bake="module" data-fader="brightness" role="slider" aria-label="亮度" tabindex="0"><i></i>${symbol('sun', 26)}</div>
+        <div class="ios-cc__fader os-bake" data-bake="module" data-fader="volume" role="slider" aria-label="音量" tabindex="0"><i></i>${symbol('speaker', 26)}</div>
+        <button type="button" class="ios-cc__focus os-bake${toggles.focus ? ' is-on' : ''}" data-bake="knob" data-cc-toggle="focus"><i>${symbol('moon', 20)}</i><b>专注模式</b></button>
+        ${round('torch', 'torch', '手电筒', true)}
+        ${['clock', 'calculator', 'camera'].map((id) => `<button type="button" class="ios-cc__round os-bake" data-bake="knob" data-cc-app="${id}" aria-label="${LABELS[id]}">${symbol(id === 'clock' ? 'timer' : id, 24)}</button>`).join('')}
       </div></div>`;
     player.subscribe((s) => {
       const host = $('[data-cc-music]');
@@ -622,14 +622,18 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   function paintSpot() {
     const q = spotInput.value.trim().toLowerCase();
     const list = $('[data-spot-list]');
-    if (!q) { list.innerHTML = `<h4>建议</h4><div class="ios-spot__apps">${['photos', 'music', 'messages', 'settings', 'weather', 'notes', 'camera', 'calculator'].map((id) => launcher(id)).join('')}</div>`; return; }
+    // The suggestions never change, so their glass is only rendered once.
+    if (!q && list.dataset.blank) return;
+    if (q) delete list.dataset.blank; else list.dataset.blank = '1';
+    if (!q) { list.innerHTML = `<h4>建议</h4><div class="ios-spot__apps os-bake" data-bake="tray">${['photos', 'music', 'messages', 'settings', 'weather', 'notes', 'camera', 'calculator'].map((id) => launcher(id)).join('')}</div>`; bakeGlass('tray'); return; }
     const sum = calculate(q);
     const appsHit = Object.keys(LABELS).filter((id) => `${id} ${LABELS[id]}`.toLowerCase().includes(q)).slice(0, 4);
     const photosHit = photos.filter((p) => `${p.title}${p.place}`.toLowerCase().includes(q)).slice(0, 4);
-    list.innerHTML = (sum !== null && /[+\-*/×÷%]/.test(q) ? `<button class="ios-spot__sum" type="button" data-launch="calculator">${escapeHtml(q)} = <b>${sum}</b></button>` : '')
-      + (appsHit.length ? `<h4>App</h4><div class="ios-spot__apps">${appsHit.map((id) => launcher(id)).join('')}</div>` : '')
+    list.innerHTML = (sum !== null && /[+\-*/×÷%]/.test(q) ? `<button class="ios-spot__sum os-bake" data-bake="tray" type="button" data-launch="calculator">${escapeHtml(q)} = <b>${sum}</b></button>` : '')
+      + (appsHit.length ? `<h4>App</h4><div class="ios-spot__apps os-bake" data-bake="tray">${appsHit.map((id) => launcher(id)).join('')}</div>` : '')
       + (photosHit.length ? `<h4>照片</h4><div class="ios-spot__photos">${photosHit.map((p) => `<button type="button" data-launch="photos" aria-label="${p.title}"><img src="${picture(p.id)}" alt="" /></button>`).join('')}</div>` : '')
       || '<p>没有结果</p>';
+    bakeGlass('tray');
   }
   spotInput.addEventListener('input', paintSpot);
   spotInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') $('[data-launch]', spot)?.click(); if (event.key === 'Escape') closeSpot(); });
@@ -669,13 +673,14 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     const up = r.top - base.top > H * 0.55;
     const left = clamp(r.left - base.left, 16, W - 246);
     navigator.vibrate?.(8);
-    host.innerHTML = `<div class="ios-menu-bg"></div><img src="${appIconUrl(id)}" alt="" style="left:${r.left - base.left}px;top:${r.top - base.top}px;width:${r.width}px" /><div class="ios-menu" style="left:${left}px;${up ? `bottom:${H - (r.top - base.top) + 12}px` : `top:${r.bottom - base.top + 12}px`};transform-origin:${r.left - base.left + r.width / 2 - left}px ${up ? '100%' : '0'}">${items.map(([label], i) => `<button type="button" data-quick="${i}">${label}</button>`).join('')}</div>`;
+    host.innerHTML = `<div class="ios-menu-bg"></div><img src="${appIconUrl(id)}" alt="" style="left:${r.left - base.left}px;top:${r.top - base.top}px;width:${r.width}px" /><div class="ios-menu os-glass" data-glass-keep-active="true" style="left:${left}px;${up ? `bottom:${H - (r.top - base.top) + 12}px` : `top:${r.bottom - base.top + 12}px`};transform-origin:${r.left - base.left + r.width / 2 - left}px ${up ? '100%' : '0'}">${items.map(([label], i) => `<button type="button" data-quick="${i}">${label}</button>`).join('')}</div>`;
+    hydrateLiquidGlass(host);
     animate($('.ios-menu', host), [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'none', opacity: 1 }], { response: 0.36, damping: 0.76 });
     animate($('img', host), [{ transform: 'none' }, { transform: 'scale(1.1)' }], { response: 0.3, damping: 0.7, fill: 'forwards' });
     animate($('.ios-menu-bg', host), [{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease' });
     host.onclick = (event) => {
       const pick = items[event.target.closest('[data-quick]')?.dataset.quick];
-      animate(host, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease' }).finished.then(() => { host.innerHTML = ''; }, () => {});
+      animate(host, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease' }).finished.then(() => { destroyLiquidGlassWithin(host); host.innerHTML = ''; }, () => {});
       if (pick) { if (typeof pick[1] === 'function') pick[1](); else open(pick[1]); }
     };
   }
@@ -717,37 +722,53 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     paintGlass();
   }
 
-  /* Glass on the wallpaper, rendered once per wallpaper and size. */
+  /* Glass on the wallpaper, rendered once per wallpaper and size. Control Centre
+     and Spotlight lie on a fogged copy of it. */
   const baker = createGlassBaker();
-  const PANES = {
-    dock: { bezel: 22, depth: 34, blur: 5, tint: 0.14 },
-    pill: { bezel: 12, depth: 18, blur: 4, tint: 0.1 },
-    round: { bezel: 18, depth: 30, blur: 2.5, tint: 0.08 },
-    note: { bezel: 18, depth: 26 },
-  };
-  function bakeGlass(kind) {
-    if (!baker) return;
+  const WHITE = [0.97, 0.98, 1];
+  const INK = [0.1, 0.11, 0.14];
+  function paneLook(kind) {
     const dark = root.dataset.appearance === 'dark';
-    const level = (state.glass ?? 45) / 100;
-    PANES.note.blur = lerp(4, 20, level);
-    PANES.note.tint = lerp(dark ? 0.12 : 0.28, 0.88, level);
-    $$(kind ? `[data-bake="${kind}"]` : '[data-bake]').forEach((el) => {
-      let x = 0;
-      let y = 0;
-      for (let n = el; n && n !== root; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
-      let canvas = $(':scope > canvas', el);
-      if (!canvas) { canvas = document.createElement('canvas'); el.prepend(canvas); }
-      const done = baker.draw(canvas, { x, y, width: el.offsetWidth, height: el.offsetHeight, radius: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20, fill: dark ? [0.1, 0.11, 0.14] : [0.97, 0.98, 1], ...PANES[el.dataset.bake] });
-      el.classList.toggle('is-baked', done);
-    });
+    const level = state.glass / 100;
+    const fill = dark ? INK : WHITE;
+    return {
+      dock: { bezel: 24, depth: 52, blur: lerp(1, 12, level), tint: lerp(0.05, 0.5, level), fill },
+      pill: { bezel: 13, depth: 24, blur: lerp(1, 9, level), tint: lerp(0.05, 0.4, level), fill },
+      round: { bezel: 20, depth: 42, blur: lerp(0.8, 6, level), tint: lerp(0.04, 0.3, level), fill },
+      note: { bezel: 20, depth: 40, blur: lerp(2, 20, level), tint: lerp(dark ? 0.12 : 0.24, 0.88, level), fill },
+      folder: { bezel: 26, depth: 54, blur: lerp(1.5, 14, level), tint: lerp(0.08, 0.55, level), fill },
+      sky: { bezel: 22, depth: 46, blur: lerp(3, 14, level), tint: lerp(0.5, 0.9, level), fill: dark ? [0.07, 0.14, 0.31] : [0.12, 0.45, 0.88], foot: dark ? [0.2, 0.34, 0.58] : [0.44, 0.74, 0.97] },
+      paper: { bezel: 22, depth: 46, blur: lerp(5, 18, level), tint: lerp(0.52, 0.94, level), fill: dark ? [0.1, 0.1, 0.12] : [1, 1, 1] },
+      module: { from: 'fog', bezel: 26, depth: 74, tint: 0.17, blur: 1, vivid: 1.12, fill: WHITE },
+      knob: { from: 'fog', bezel: 24, depth: 70, tint: 0.17, blur: 1, vivid: 1.12, fill: WHITE },
+      tray: { from: 'fog', bezel: 26, depth: 74, tint: 0.17, blur: 1, vivid: 1.12, fill: WHITE },
+      field: { from: 'fog', bezel: 18, depth: 46, tint: 0.22, blur: 1, vivid: 1.12, fill: WHITE },
+    }[kind];
+  }
+  function bakeGlass(kind) {
+    if (!baker || !W) return;
+    $$(kind ? `[data-bake="${kind}"]` : '[data-bake]').forEach((el) => bakePane(baker, el, root, { shiftX: el.closest('.ios-page')?.offsetLeft || 0, ...paneLook(el.dataset.bake) }));
+    if (!kind) bakeClock();
+  }
+  function bakeClock() {
+    if (baker) bakeText(baker, $('[data-lock-clock]'), root, { depth: 120, tint: root.dataset.appearance === 'dark' ? 0.36 : 0.52 });
   }
   async function paintGlass() {
     const image = $(root.dataset.appearance === 'dark' ? '.is-dark' : '.is-light', wallEl);
     const source = image.src;
     try { await image.decode(); } catch { return; }
     if (!root.isConnected || image.src !== source || !W || !H) return;
+    const mist = fogUrl(image, W, H, true);
     root.style.setProperty('--ios-fog', `url(${fogUrl(image, W, H)})`);
-    if (baker) { baker.setScene(image, W, H); bakeGlass(); }
+    root.style.setProperty('--ios-mist', `url(${mist})`);
+    if (!baker) return;
+    baker.setScene(image, W, H);
+    const fog = new Image();
+    fog.src = mist;
+    await fog.decode().catch(() => {});
+    if (!root.isConnected || image.src !== source) return;
+    if (fog.naturalWidth) baker.setScene(fog, W, H, 'fog');
+    bakeGlass();
   }
   function leave() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); location.hash = '#/settings'; }
 
@@ -755,7 +776,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   function navStack(layer, first) {
     const host = $('[data-nav]', layer.el);
     const stack = [];
-    const pageHtml = ({ title, back, body, action = '', large = false, tone = '' }) => `<div class="ios-nav__page ${tone}"><header class="ios-bar">${back ? `<button type="button" class="ios-round" data-back aria-label="返回">${symbol('back', 19)}</button>` : '<span></span>'}<b class="${large ? 'is-hidden' : ''}">${title}</b>${action || '<span></span>'}</header><div class="ios-scroll">${large ? `<h1>${title}</h1>` : ''}${body}</div></div>`;
+    const pageHtml = ({ title, back, body, action = '', large = false, tone = '' }) => `<div class="ios-nav__page ${tone}"><header class="ios-bar">${back ? `<button type="button" class="ios-round os-glass" data-back aria-label="返回">${symbol('back', 19)}</button>` : '<span></span>'}<b class="${large ? 'is-hidden' : ''}">${title}</b>${action || '<span></span>'}</header><div class="ios-scroll">${large ? `<h1>${title}</h1>` : ''}${body}</div></div>`;
     const place = (page, x, under) => { page.style.transform = x ? `translate3d(${x}%,0,0)` : ''; if (under) under.style.transform = x < 100 ? `translate3d(${(x - 100) * 0.28}%,0,0)` : ''; };
     const slide = (page, under, from, to) => { place(page, to, null); if (under) under.style.transform = ''; const o = { response: 0.42, damping: 1 }; const run = animate(page, [{ transform: `translate3d(${from}%,0,0)` }, { transform: `translate3d(${to}%,0,0)` }], o); if (under) animate(under, [{ transform: `translate3d(${(from - 100) * 0.28}%,0,0)` }, { transform: `translate3d(${(to - 100) * 0.28}%,0,0)` }], o); return run; };
     const nav = {
@@ -823,7 +844,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
           bluetooth: () => ({ title: '蓝牙', body: list(cell('蓝牙', { control: iosToggle({ checked: toggles.bluetooth, ariaLabel: '蓝牙', setting: 'bluetooth' }) })) + '<h3 class="ios-head">我的设备</h3>' + list(cell('Viudira Mac', { value: '已连接', chevron: false })) }),
           display: () => ({ title: '显示与亮度', body: `<h3 class="ios-head">外观</h3>${looks()}<h3 class="ios-head">亮度</h3><section class="ios-list ios-slide">${symbol('sun', 16)}${iosSlider({ value: Math.round(state.brightness * 100), ariaLabel: '亮度', setting: 'brightness' })}${symbol('sun', 23)}</section>` }),
           wall: () => ({ title: '墙纸', body: `<div class="ios-walls">${WALLS.map(([light, dark, label], i) => `<button type="button" data-wall-pick="${i}" class="${(state.wall || 0) === i ? 'is-on' : ''}"><img src="${picture(root.dataset.appearance === 'dark' ? dark : light)}" alt="" /><span>${label}</span></button>`).join('')}</div>` }),
-          glass: () => ({ title: 'Liquid Glass', body: `<section class="ios-list ios-slide"><small>通透</small>${iosSlider({ value: state.glass ?? 45, ariaLabel: 'Liquid Glass 透明度', setting: 'glass' })}<small>着色</small></section><p class="ios-foot">通知、菜单与播放条会随之变化。</p>` }),
+          glass: () => ({ title: 'Liquid Glass', body: `<section class="ios-list ios-slide"><small>通透</small>${iosSlider({ value: state.glass, ariaLabel: 'Liquid Glass 透明度', setting: 'glass' })}<small>着色</small></section><p class="ios-foot">通知、菜单与播放条会随之变化。</p>` }),
           access: () => ({ title: '辅助功能', body: list(cell('减弱动态效果', { control: iosToggle({ checked: reducedMotion(), ariaLabel: '减弱动态效果', setting: 'motion' }) }), cell('降低透明度', { control: iosToggle({ checked: root.classList.contains('is-opaque'), ariaLabel: '降低透明度', setting: 'opaque' }) })) }),
         };
         el.addEventListener('click', (event) => {
@@ -839,7 +860,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
           const key = event.target.closest('[data-setting-slider]')?.dataset.settingSlider;
           const v = Number(event.detail?.value) / 100;
           if (key === 'brightness') { state.brightness = v; paintFaders(); }
-          if (key === 'glass') { state.glass = v * 100; root.style.setProperty('--os-glass-a', lerp(0.3, 0.92, v).toFixed(3)); root.style.setProperty('--os-glass-blur', `${lerp(10, 38, v).toFixed(0)}px`); bakeGlass('note'); }
+          if (key === 'glass') { state.glass = v * 100; root.style.setProperty('--os-glass-a', lerp(0.14, 0.94, v).toFixed(3)); root.style.setProperty('--os-glass-blur', `${lerp(2, 26, v).toFixed(1)}px`); refreshSystemGlass(root); bakeGlass(); }
         });
         el.addEventListener('liquidtoggle:change', (event) => {
           const key = event.target.closest('[data-setting-toggle]')?.dataset.settingToggle;
@@ -886,7 +907,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
       bind(layer, el) {
         const items = noteStore.load();
         const rows = () => `<section class="ios-list">${items.map((n, i) => `<button type="button" class="ios-note" data-n="${i}"><b>${escapeHtml(n.title || '新备忘录')}</b><small>${n.date}　${escapeHtml((n.body || '无附加文本').split('\n')[0].slice(0, 26))}</small></button>`).join('')}</section>`;
-        const nav = navStack(layer, { title: '备忘录', large: true, action: `<button type="button" class="ios-round" data-new aria-label="新建">${symbol('compose', 19)}</button>`, body: `<div data-rows>${rows()}</div>`, returned: (page) => { $('[data-rows]', page).innerHTML = rows(); } });
+        const nav = navStack(layer, { title: '备忘录', large: true, action: `<button type="button" class="ios-round os-glass" data-new aria-label="新建">${symbol('compose', 19)}</button>`, body: `<div data-rows>${rows()}</div>`, returned: (page) => { $('[data-rows]', page).innerHTML = rows(); } });
         const edit = (n) => {
           const page = nav.push({ title: '', tone: 'is-paper', body: `<time>${n.date}</time><textarea aria-label="备忘录正文" spellcheck="false"></textarea>` });
           const area = $('textarea', page);
@@ -919,7 +940,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
 
     photos: {
       view: () => `<div class="ios-photos" data-library></div><div class="ios-viewer" data-viewer hidden></div>
-        ${iosTabs({className:'ios27-app-tabbar ios27-tabbar-shared', ariaLabel:'照片分栏', items:[{ id:'library', label:'图库' }, { id:'albums', label:'精选集' }]})}`,
+        ${iosTabs({className:'ios27-app-tabbar ios27-tabbar-shared', panelPreset:'site-tabs-panel', indicatorPreset:'site-tabs-lens', ariaLabel:'照片分栏', items:[{ id:'library', label:'图库' }, { id:'albums', label:'精选集' }]})}`,
       bind(layer, el) {
         const host = $('[data-library]', el);
         const viewer = $('[data-viewer]', el);
@@ -936,7 +957,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
           const items = all();
           current = Math.max(0, items.findIndex((p) => p.id === id));
           const p = items[current];
-          viewer.innerHTML = `<header><button type="button" class="ios-round" data-close aria-label="返回">${symbol('back', 19)}</button><span><b>${p.place}</b><small>${p.date}</small></span><button type="button" class="ios-round" aria-label="收藏">${symbol('heart', 19)}</button></header><img src="${p.src || picture(p.id)}" alt="${p.title}" draggable="false" />`;
+          viewer.innerHTML = `<header><button type="button" class="ios-round os-glass" data-close aria-label="返回">${symbol('back', 19)}</button><span><b>${p.place}</b><small>${p.date}</small></span><button type="button" class="ios-round os-glass" aria-label="收藏">${symbol('heart', 19)}</button></header><img src="${p.src || picture(p.id)}" alt="${p.title}" draggable="false" />`;
           viewer.hidden = false;
           inkFor(layer);
           if (button) {
@@ -978,7 +999,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
 
     camera: {
       dark: true,
-      view: () => `<div class="ios-finder"><img src="${picture('photo-5')}" alt="" data-scene draggable="false" /><i></i><i></i><i></i><i></i><u data-flash></u></div><div class="ios-zoom">${[['0.5', 0.5], ['1×', 1], ['3', 3]].map(([label, z]) => `<button type="button" data-zoom="${z}" class="${z === 1 ? 'is-on' : ''}">${label}</button>`).join('')}</div><div class="ios-modes"><span>视频</span><b>照片</b><span>人像</span></div><footer><button type="button" class="ios-last" data-last aria-label="打开照片"><img src="${picture('photo-1')}" alt="" /></button><button type="button" class="ios-shutter" data-shutter aria-label="拍照"></button><button type="button" class="ios-round" data-flip aria-label="切换场景">${symbol('reload', 21)}</button></footer>`,
+      view: () => `<div class="ios-finder"><img src="${picture('photo-5')}" alt="" data-scene draggable="false" /><i></i><i></i><i></i><i></i><u data-flash></u></div><div class="ios-zoom">${[['0.5', 0.5], ['1×', 1], ['3', 3]].map(([label, z]) => `<button type="button" data-zoom="${z}" class="${z === 1 ? 'is-on' : ''}">${label}</button>`).join('')}</div><div class="ios-modes"><span>视频</span><b>照片</b><span>人像</span></div><footer><button type="button" class="ios-last" data-last aria-label="打开照片"><img src="${picture('photo-1')}" alt="" /></button><button type="button" class="ios-shutter" data-shutter aria-label="拍照"></button><button type="button" class="ios-round os-glass" data-flip aria-label="切换场景">${symbol('reload', 21)}</button></footer>`,
       bind(layer, el) {
         const scenes = ['photo-5', 'photo-2', 'photo-1', 'photo-4'];
         const scene = $('[data-scene]', el);
@@ -1016,9 +1037,9 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
         const max = Math.max(...weather.days.map((d) => d[2]));
         const day = (offset) => (offset === 0 ? '今天' : `周${weekdays[(new Date().getDay() + offset) % 7]}`);
         return `<div class="ios-sky"><i></i></div><div class="ios-scroll"><header class="ios-weather__head"><h2>${weather.city}</h2><strong>${weather.now}°</strong><b>${weather.text}</b><span>最高 ${weather.high}°　最低 ${weather.low}°</span></header>
-          <section class="ios-pane"><small>全天晴朗，傍晚起风。</small><div class="ios-hours">${weather.hours.map(([t, icon, c]) => `<div><b>${t}</b><i class="is-${icon}">${symbol(icon, 21)}</i><b>${c}°</b></div>`).join('')}</div></section>
-          <section class="ios-pane"><small>7 日天气预报</small>${weather.days.map(([o, low, high]) => `<div class="ios-day"><b>${day(o)}</b><i class="is-sun">${symbol('sun', 19)}</i><span>${low}°</span><u style="--a:${((low - min) / (max - min)) * 100}%;--b:${((max - high) / (max - min)) * 100}%"></u><b>${high}°</b></div>`).join('')}</section>
-          <div class="ios-tiles"><section class="ios-pane"><small>体感温度</small><h3>-1°</h3><p>风让人感觉更冷。</p></section><section class="ios-pane"><small>湿度</small><h3>34%</h3><p>露点 -11°。</p></section><section class="ios-pane"><small>风</small><h3>14 km/h</h3><p>西北风。</p></section><section class="ios-pane"><small>日落</small><h3>16:53</h3><p>日出 07:27。</p></section></div></div>`;
+          <section class="ios-pane os-rim"><small>全天晴朗，傍晚起风。</small><div class="ios-hours">${weather.hours.map(([t, icon, c]) => `<div><b>${t}</b><i class="is-${icon}">${symbol(icon, 21)}</i><b>${c}°</b></div>`).join('')}</div></section>
+          <section class="ios-pane os-rim"><small>7 日天气预报</small>${weather.days.map(([o, low, high]) => `<div class="ios-day"><b>${day(o)}</b><i class="is-sun">${symbol('sun', 19)}</i><span>${low}°</span><u style="--a:${((low - min) / (max - min)) * 100}%;--b:${((max - high) / (max - min)) * 100}%"></u><b>${high}°</b></div>`).join('')}</section>
+          <div class="ios-tiles"><section class="ios-pane os-rim"><small>体感温度</small><h3>-1°</h3><p>风让人感觉更冷。</p></section><section class="ios-pane os-rim"><small>湿度</small><h3>34%</h3><p>露点 -11°。</p></section><section class="ios-pane os-rim"><small>风</small><h3>14 km/h</h3><p>西北风。</p></section><section class="ios-pane os-rim"><small>日落</small><h3>16:53</h3><p>日出 07:27。</p></section></div></div>`;
       },
     },
 
@@ -1026,7 +1047,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
       dark: true,
       view: () => `<div data-panes><section data-pane="world"><div class="ios-scroll"><h1>世界时钟</h1>${[['天津', 'Asia/Shanghai', '今天'], ['旧金山', 'America/Los_Angeles', ''], ['伦敦', 'Europe/London', ''], ['东京', 'Asia/Tokyo', '']].map(([city, zone]) => `<div class="ios-zone"><span><small data-diff="${zone}"></small><b>${city}</b></span><strong data-zone="${zone}"></strong></div>`).join('')}</div></section>
         <section data-pane="watch" hidden><div class="ios-watch"><time data-watch>00:00.00</time><div><button type="button" data-lap>计次</button><button type="button" class="is-go" data-run>启动</button></div><ol data-laps></ol></div></section></div>
-        ${iosTabs({ className: 'ios27-app-tabbar ios27-tabbar-shared', ariaLabel: '时钟分栏', items: [{ id: 'world', label: '世界时钟' }, { id: 'watch', label: '秒表' }] })}`,
+        ${iosTabs({ panelPreset: 'site-tabs-panel', indicatorPreset: 'site-tabs-lens', className: 'ios27-app-tabbar ios27-tabbar-shared', ariaLabel: '时钟分栏', items: [{ id: 'world', label: '世界时钟' }, { id: 'watch', label: '秒表' }] })}`,
       bind(layer, el) {
         const paint = () => {
           const now = new Date();
@@ -1068,7 +1089,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     },
 
     calendar: {
-      view: () => `<header class="ios-bar"><button type="button" class="ios-round" data-shift="-1" aria-label="上个月">${symbol('back', 19)}</button><b></b><button type="button" class="ios-round" data-shift="1" aria-label="下个月">${symbol('forward', 19)}</button></header><div class="ios-scroll"><h1 data-title></h1><div class="ios-month" data-month></div><h3 class="ios-head" data-day></h3><div data-events></div></div>`,
+      view: () => `<header class="ios-bar"><button type="button" class="ios-round os-glass" data-shift="-1" aria-label="上个月">${symbol('back', 19)}</button><b></b><button type="button" class="ios-round os-glass" data-shift="1" aria-label="下个月">${symbol('forward', 19)}</button></header><div class="ios-scroll"><h1 data-title></h1><div class="ios-month" data-month></div><h3 class="ios-head" data-day></h3><div data-events></div></div>`,
       bind(layer, el) {
         const now = new Date();
         let offset = 0;
@@ -1261,6 +1282,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     $('[data-time]').textContent = clockText(now);
     $('[data-lock-time]').textContent = clockText(now);
     $('[data-lock-date]').textContent = dateText(now);
+    if (root.classList.contains('is-ready')) bakeClock();
   };
   const timer = setInterval(tick, 1000);
   tick();

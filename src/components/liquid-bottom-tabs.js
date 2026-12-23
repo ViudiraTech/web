@@ -50,6 +50,9 @@ function renderItem(item, index, selectedIndex) {
 /**
  * The one Bottom Tabs implementation used by both the Catalog lab and Header.
  * `live` only selects the backdrop source; geometry, optics and motion are shared.
+ * `surfaceOnly` turns the bar into a plain tint (it already lies on glass). The
+ * selection keeps its lens: it bends the labels while it moves and costs nothing
+ * at rest.
  */
 export function liquidBottomTabs({
   items = [],
@@ -67,20 +70,24 @@ export function liquidBottomTabs({
   indicatorIdleAlpha = 0.10,
   indicatorPressedAlpha = 0.03,
   indicatorSurfaceFloorRatio = 0,
+  panelPreset = '',
+  indicatorPreset = '',
 } = {}) {
   const selectedIndex = typeof selected === 'string'
     ? Math.max(0, items.findIndex((item) => item.id === selected))
     : clamp(Number(selected) || 0, 0, Math.max(items.length - 1, 0));
   const classes = ['catalog-tabs', 'liquid-bottom-tabs', className].filter(Boolean).join(' ');
   const liveAttr = live ? ' data-glass-live="true"' : '';
+  const panelMaterial = panelPreset ? `data-glass-preset="${escapeHtml(panelPreset)}"` : 'data-glass-preset="catalog-tabs-panel"';
+  const lensMaterial = indicatorPreset ? `data-glass-preset="${escapeHtml(indicatorPreset)}"` : 'data-glass-preset="catalog-tab-indicator"';
   const surfaceOnlyAttr = surfaceOnly ? ' data-glass-surface-only="true"' : '';
   const indicatorFloorAttr = Number(indicatorSurfaceFloorRatio) > 0
     ? ` data-glass-surface-floor-ratio="${clamp(Number(indicatorSurfaceFloorRatio), 0, 1)}"`
     : '';
   return `
     <div class="${classes}" data-liquid-bottom-tabs data-tabs-mode="${escapeHtml(mode)}" data-tabs-navigate-on-drag="${navigateOnDrag ? 'true' : 'false'}" data-tabs-indicator-idle-alpha="${indicatorIdleAlpha}" data-tabs-indicator-pressed-alpha="${indicatorPressedAlpha}" style="--liquid-tab-count:${Math.max(items.length, 1)}" aria-label="${escapeHtml(ariaLabel)}">
-      <span class="catalog-tabs__glass liquid-glass" data-glass-preset="catalog-tabs-panel"${liveAttr}${surfaceOnlyAttr} aria-hidden="true"></span>
-      <span class="catalog-tabs__indicator liquid-glass" data-glass-preset="catalog-tab-indicator" data-glass-surface-rgb="${escapeHtml(indicatorSurfaceRgb)}"${indicatorFloorAttr}${liveAttr}${surfaceOnlyAttr} aria-hidden="true"></span>
+      <span class="catalog-tabs__glass liquid-glass" ${panelMaterial}${liveAttr}${surfaceOnlyAttr} aria-hidden="true"></span>
+      <span class="catalog-tabs__indicator liquid-glass" ${lensMaterial} data-glass-surface-rgb="${escapeHtml(indicatorSurfaceRgb)}"${indicatorFloorAttr}${liveAttr} aria-hidden="true"></span>
       <div class="catalog-tabs__items">${items.map((item, index) => renderItem(item, index, selectedIndex)).join('')}</div>
     </div>`;
 }

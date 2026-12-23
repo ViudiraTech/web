@@ -1,6 +1,7 @@
 import { systemToggle, systemSlider, bindSystemControls } from './liquid-system-controls.js';
 import { bindSystemGlassDynamics } from './system-glass-dynamics.js';
-import { hydrateLiquidGlass, destroyLiquidGlassWithin } from '../glass/liquid-glass.js';
+import { hydrateLiquidGlass, destroyLiquidGlassWithin, refreshSystemGlass } from '../glass/liquid-glass.js';
+import { bakePane, bakeText, createGlassBaker } from '../glass/baked-glass.js';
 import { SpringValue } from '../animation/catalog-motion.js';
 import { BENCHMARK } from '../data/benchmarks.js';
 import { escapeHtml } from '../utils/html.js';
@@ -37,13 +38,13 @@ const ACCENTS = ['#0a7aff', '#af52de', '#ff2d78', '#ff3b30', '#ff9500', '#ffc600
 const macToggle = (options) => systemToggle({ platform: 'macos', ...options });
 const macSlider = (options) => systemSlider({ platform: 'macos', ...options });
 const button = (name, label, attrs = '', size = 16) => `<button class="mac-tool" type="button" aria-label="${label}" title="${label}" ${attrs}>${symbol(name, size)}</button>`;
-const group = (...items) => `<span class="mac-tools">${items.join('')}</span>`;
+const group = (...items) => `<span class="mac-tools os-glass">${items.join('')}</span>`;
 const sideItem = (icon, label, attrs, color = '', active = false) => `<button class="mac-side__item${active ? ' is-active' : ''}" type="button" ${attrs}><i style="${color ? `--tint:${color}` : ''}">${symbol(icon, 15)}</i><span>${label}</span></button>`;
 
 /* Desktop shell ----------------------------------------------------------- */
 function monthWidget() {
   const now = new Date();
-  return `<div class="mac-widget mac-widget--month os-glass"><b>${now.getMonth() + 1}月</b><div class="mac-month">${weekdays.map((d) => `<small>${d}</small>`).join('')}${monthCells(now.getFullYear(), now.getMonth()).slice(0, 35).map((c) => `<span class="${c.today ? 'is-today' : ''}${c.inside ? '' : ' is-out'}">${c.day}</span>`).join('')}</div></div>`;
+  return `<div class="mac-widget mac-widget--month os-bake" data-bake="month"><b>${now.getMonth() + 1}月</b><div class="mac-month">${weekdays.map((d) => `<small>${d}</small>`).join('')}${monthCells(now.getFullYear(), now.getMonth()).slice(0, 35).map((c) => `<span class="${c.today ? 'is-today' : ''}${c.inside ? '' : ' is-out'}">${c.day}</span>`).join('')}</div></div>`;
 }
 
 export function macos27Simulator() {
@@ -53,8 +54,8 @@ export function macos27Simulator() {
     <div class="mac-wall" data-wall><img class="is-light" src="${picture('mac-light')}" alt="" draggable="false" /><img class="is-dark" src="${picture('mac-dark')}" alt="" draggable="false" /></div>
     <div class="mac-desk" data-desk>
       <div class="mac-widgets">
-        <div class="mac-widget mac-widget--clock os-glass"><div class="mac-dial">${ticks}<b data-hand="h"></b><b data-hand="m"></b><b data-hand="s"></b></div></div>
-        <div class="mac-widget mac-widget--weather os-glass"><span>${weather.city}</span><strong>${weather.now}°</strong>${symbol('sun', 17)}<small>${weather.text}<br />最高 ${weather.high}° 最低 ${weather.low}°</small></div>
+        <div class="mac-widget mac-widget--clock os-bake" data-bake="clock"><div class="mac-dial">${ticks}<b data-hand="h"></b><b data-hand="m"></b><b data-hand="s"></b></div></div>
+        <div class="mac-widget mac-widget--weather os-bake" data-bake="sky"><span>${weather.city}</span><strong>${weather.now}°</strong>${symbol('sun', 17)}<small>${weather.text}<br />最高 ${weather.high}° 最低 ${weather.low}°</small></div>
         ${monthWidget()}
       </div>
       <div class="mac-desk__files" data-desk-files></div>
@@ -101,7 +102,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
   const layer = $('[data-layer]');
   const dock = $('[data-dock]');
   const wins = new Map();
-  const prefs = { wallpaper: 'bridge', accent: 0, glass: 45, brightness: 100, dockSize: 54, magnify: true, autohide: false };
+  const prefs = { wallpaper: 'bridge', accent: 0, glass: 32, brightness: 100, dockSize: 54, magnify: true, autohide: false };
   const toggles = { wifi: true, bluetooth: true, airdrop: true, focus: false };
   let zTop = 10;
   let active = null;
@@ -110,6 +111,12 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
 
   const mount = (scope) => { bindSystemControls(scope); hydrateLiquidGlass(scope); };
   const area = () => ({ x: 0, y: MENU_H, w: root.clientWidth, h: root.clientHeight - MENU_H });
+
+  // Floating glass is on screen at once, so it never waits to be scrolled in.
+  const glaze = (element) => {
+    for (const pane of [element, ...$$('.os-glass', element)]) pane.dataset.glassKeepActive = 'true';
+    hydrateLiquidGlass(element);
+  };
 
   /* Layered panels: menus, popovers, Spotlight. One at a time. */
   function closePanel() {
@@ -124,6 +131,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
     closePanel();
     layer.append(element);
     panel = { name, element, onClose, out };
+    glaze(element);
     if (enter) animate(element, enter, { response: 0.3, damping: 0.86 });
     return element;
   }
@@ -614,6 +622,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
   /* Appearance ------------------------------------------------------------ */
   function appearance(mode) {
     root.dataset.appearance = mode;
+    paintWidgets();
     $$('[data-cc="dark"]').forEach((el) => el.classList.toggle('is-on', mode === 'dark'));
     $$('[data-appearance-pick]').forEach((el) => el.classList.toggle('is-on', el.dataset.appearancePick === mode));
   }
@@ -622,21 +631,50 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
     const [light, dark] = $$('[data-wall] img');
     light.src = picture(WALLPAPERS[id].light);
     dark.src = picture(WALLPAPERS[id].dark);
+    paintWidgets();
   }
+
+  /* Widgets lie on the wallpaper, so their glass is rendered once. */
+  const baker = createGlassBaker();
+  function bakeWidgets() {
+    if (!baker) return;
+    const dark = root.dataset.appearance === 'dark';
+    const level = prefs.glass / 100;
+    const pane = { bezel: 26, depth: 46, blur: lerp(1.5, 16, level) };
+    const looks = {
+      clock: { tint: lerp(0.06, 0.6, level), fill: dark ? [0.1, 0.11, 0.14] : [0.97, 0.98, 1] },
+      sky: { tint: lerp(0.42, 0.9, level), fill: dark ? [0.07, 0.13, 0.29] : [0.12, 0.44, 0.88], foot: dark ? [0.19, 0.3, 0.52] : [0.42, 0.73, 0.97] },
+      month: { tint: lerp(0.2, 0.8, level), fill: [0.12, 0.15, 0.23] },
+    };
+    $$('[data-bake]').forEach((el) => bakePane(baker, el, root, { ...pane, ...looks[el.dataset.bake] }));
+  }
+  async function paintWidgets() {
+    const image = $(root.dataset.appearance === 'dark' ? '[data-wall] .is-dark' : '[data-wall] .is-light');
+    const source = image.src;
+    try { await image.decode(); } catch { return; }
+    if (!baker || !root.isConnected || image.src !== source || !root.clientWidth) return;
+    baker.setScene(image, root.clientWidth, root.clientHeight);
+    bakeWidgets();
+  }
+  signal.addEventListener('abort', () => baker?.destroy());
   function glassLevel(value) {
     prefs.glass = value;
     const t = value / 100;
-    root.style.setProperty('--os-glass-a', lerp(0.34, 0.92, t).toFixed(3));
-    root.style.setProperty('--os-glass-blur', `${lerp(10, 40, t).toFixed(0)}px`);
+    root.style.setProperty('--os-glass-a', lerp(0.14, 0.94, t).toFixed(3));
+    root.style.setProperty('--os-glass-blur', `${lerp(3, 34, t).toFixed(1)}px`);
+    refreshSystemGlass(root);
+    bakeWidgets();
   }
   const brightness = (value) => { prefs.brightness = value; $('[data-brightness]').style.opacity = ((1 - value / 100) * 0.72).toFixed(3); };
   glassLevel(prefs.glass);
+  paintWidgets();
 
   /* Banners */
   function banner(title, text, icon = 'settings', action) {
     $('.mac-banner')?.remove();
     const element = make('mac-banner os-glass', `${appIcon(icon)}<div><b>${escapeHtml(title)}</b><p>${escapeHtml(text)}</p></div><time>现在</time>`);
     layer.append(element);
+    glaze(element);
     animate(element, [{ transform: 'translateX(120%)' }, { transform: 'none' }], { response: 0.5, damping: 0.82 });
     const away = () => { if (element.isConnected) animate(element, [{ transform: 'none', opacity: 1 }, { transform: 'translateX(120%)', opacity: 0.6 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).finished.then(() => element.remove(), () => {}); };
     element.addEventListener('click', () => { away(); action?.(); });
@@ -647,21 +685,22 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
   function controlCenter() {
     if (panel?.name === 'control') { closePanel(); return; }
     const round = (id, icon, label, sub) => `<button class="mac-cc__row${toggles[id] ? ' is-on' : ''}" type="button" data-cc="${id}"><i>${symbol(icon, 15)}</i><span><b>${label}</b><small data-cc-sub>${toggles[id] ? sub : '关闭'}</small></span></button>`;
-    const element = make('mac-cc os-glass', `
-      <div class="mac-cc__cell mac-cc__net">${round('wifi', 'wifi', '无线局域网', 'Viudira 5G')}${round('bluetooth', 'bluetooth', '蓝牙', '已打开')}${round('airdrop', 'airdrop', '隔空投送', '仅限联系人')}</div>
-      <div class="mac-cc__cell mac-cc__music" data-cc-music></div>
-      <button class="mac-cc__cell mac-cc__tile${toggles.focus ? ' is-on' : ''}" type="button" data-cc="focus"><i>${symbol('moon', 16)}</i><b>专注模式</b></button>
-      <button class="mac-cc__cell mac-cc__tile${root.dataset.appearance === 'dark' ? ' is-on' : ''}" type="button" data-cc="dark"><i>${symbol('appearance', 16)}</i><b>深色模式</b></button>
-      <button class="mac-cc__cell mac-cc__tile" type="button" data-cc="mission"><i>${symbol('mirror', 16)}</i><b>调度中心</b></button>
-      <button class="mac-cc__cell mac-cc__tile" type="button" data-cc="lock"><i>${symbol('lock', 16)}</i><b>锁定屏幕</b></button>
-      <div class="mac-cc__cell mac-cc__slider"><b>显示器</b><div>${symbol('sun', 14)}${macSlider({ value: prefs.brightness, min: 20, ariaLabel: '显示器亮度', setting: 'ccBrightness' })}</div></div>
-      <div class="mac-cc__cell mac-cc__slider"><b>声音</b><div>${symbol('speaker', 15)}${macSlider({ value: Math.round(player.state.volume * 100), ariaLabel: '音量', setting: 'ccVolume' })}</div></div>
-      <button class="mac-cc__exit" type="button" data-cc="exit">退出模拟器</button>`);
+    const element = make('mac-cc', `
+      <div class="mac-cc__cell os-glass mac-cc__net">${round('wifi', 'wifi', '无线局域网', 'Viudira 5G')}${round('bluetooth', 'bluetooth', '蓝牙', '已打开')}${round('airdrop', 'airdrop', '隔空投送', '仅限联系人')}</div>
+      <div class="mac-cc__cell os-glass mac-cc__music" data-cc-music></div>
+      <button class="mac-cc__cell os-glass mac-cc__tile${toggles.focus ? ' is-on' : ''}" type="button" data-cc="focus"><i>${symbol('moon', 16)}</i><b>专注模式</b></button>
+      <button class="mac-cc__cell os-glass mac-cc__tile${root.dataset.appearance === 'dark' ? ' is-on' : ''}" type="button" data-cc="dark"><i>${symbol('appearance', 16)}</i><b>深色模式</b></button>
+      <button class="mac-cc__cell os-glass mac-cc__tile" type="button" data-cc="mission"><i>${symbol('mirror', 16)}</i><b>调度中心</b></button>
+      <button class="mac-cc__cell os-glass mac-cc__tile" type="button" data-cc="lock"><i>${symbol('lock', 16)}</i><b>锁定屏幕</b></button>
+      <div class="mac-cc__cell os-glass mac-cc__slider"><b>显示器</b><div>${symbol('sun', 14)}${macSlider({ value: prefs.brightness, min: 20, ariaLabel: '显示器亮度', setting: 'ccBrightness' })}</div></div>
+      <div class="mac-cc__cell os-glass mac-cc__slider"><b>声音</b><div>${symbol('speaker', 15)}${macSlider({ value: Math.round(player.state.volume * 100), ariaLabel: '音量', setting: 'ccVolume' })}</div></div>
+      <button class="mac-cc__exit os-glass" type="button" data-cc="exit">退出模拟器</button>`);
     const stop = player.subscribe((s) => {
       const host = $('[data-cc-music]', element);
       if (host) host.innerHTML = `<img src="${picture(s.track.art)}" alt="" /><div><b>${s.track.title}</b><small>${s.track.artist}</small></div><span><button type="button" data-music="previous" aria-label="上一首">${symbol('previous', 13)}</button><button type="button" data-music="toggle" aria-label="播放或暂停">${symbol(s.playing ? 'pause' : 'play', 18)}</button><button type="button" data-music="next" aria-label="下一首">${symbol('next', 13)}</button></span>`;
     });
-    openPanel('control', element, { enter: [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], out: { transform: 'scale(.96)' }, onClose: stop });
+    openPanel('control', element, { enter: null, out: { transform: 'scale(.96)' }, onClose: stop });
+    [...element.children].forEach((cell, i) => animate(cell, [{ opacity: 0, transform: `translate(${28 - i * 2}px,${-26 - i * 6}px) scale(.72)` }, { opacity: 1, transform: 'none' }], { response: 0.34 + i * 0.022, damping: 0.78 }));
     mount(element);
     element.addEventListener('liquidslider:input', (event) => {
       const value = Number(event.detail?.value);
@@ -692,7 +731,8 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
       <article class="os-glass">${appIcon('calendar')}<div><b>${today[0].title}</b><p>今天 ${today[0].time}</p></div><time>提醒</time></article>
       <div class="mac-nc__widgets"><section class="os-glass"><small>${dateText().split(' ')[1]}</small><strong>${new Date().getDate()}</strong>${today.map((e) => `<p style="--c:${e.color}"><b>${e.title}</b>${e.time}</p>`).join('')}</section>
       <section class="os-glass is-sky"><small>${weather.city}</small><strong>${weather.now}°</strong>${symbol('sun', 18)}<p>${weather.text}</p><p>最高 ${weather.high}° 最低 ${weather.low}°</p></section></div>`);
-    openPanel('notifications', element, { enter: [{ transform: 'translateX(110%)' }, { transform: 'none' }], out: { transform: 'translateX(60%)' } });
+    openPanel('notifications', element, { enter: null, out: { transform: 'translateX(60%)' } });
+    $$('.os-glass', element).forEach((pane, i) => animate(pane, [{ transform: `translateX(${380 + i * 60}px)` }, { transform: 'none' }], { response: 0.42 + i * 0.04, damping: 0.84 }));
   }
 
   /* Spotlight and the Apps grid */
@@ -801,7 +841,12 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
       setTimeout(() => { if (el.classList.contains('is-boot')) lift(); }, reducedMotion() ? 200 : 2600);
       return;
     }
-    el.innerHTML = kind === 'sleep' ? '' : `<div class="mac-lock"><small>${dateText()}</small><strong>${clockText()}</strong></div><div class="mac-lock__user"><i>V</i><b>viudira</b><span>点按或按任意键进入</span></div>`;
+    el.innerHTML = kind === 'sleep' ? '' : `<img src="${$(root.dataset.appearance === 'dark' ? '[data-wall] .is-dark' : '[data-wall] .is-light').src}" alt="" /><div class="mac-lock"><small>${dateText()}</small><strong class="os-letters"><span>${clockText()}</span></strong></div><div class="mac-lock__user os-bake"><i>V</i><b>viudira</b><span>点按或按任意键进入</span></div>`;
+    if (kind === 'lock' && baker) {
+      const dark = root.dataset.appearance === 'dark';
+      bakeText(baker, $('strong', el), root, { depth: 130, tint: dark ? 0.36 : 0.5 });
+      bakePane(baker, $('.mac-lock__user', el), root, { bezel: 24, depth: 60, blur: 2, tint: 0.12, fill: dark ? [0.1, 0.11, 0.14] : [0.97, 0.98, 1] });
+    }
     animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: kind === 'sleep' ? 700 : 260, easing: 'ease' });
   }
   function lift() {
@@ -814,7 +859,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
   function leave() { location.hash = '#/settings'; }
 
   /* Apps ------------------------------------------------------------------ */
-  const shell = (side, bar, body, extra = '') => `${side ? `<aside class="mac-side"><div class="mac-side__top" data-drag></div><div class="mac-side__list">${side}</div></aside>` : ''}<div class="mac-main ${extra}"><header class="mac-bar${side ? '' : ' has-lights'}" data-drag>${bar}</header><div class="mac-body">${body}</div></div>`;
+  const shell = (side, bar, body, extra = '') => `${side ? `<aside class="mac-side os-glass"><div class="mac-side__top" data-drag></div><div class="mac-side__list">${side}</div></aside>` : ''}<div class="mac-main ${extra}"><header class="mac-bar${side ? '' : ' has-lights'}" data-drag>${bar}</header><div class="mac-body">${body}</div></div>`;
   const TRASH = { name: 'Trash', label: '废纸篓', kind: 'folder', children: [{ name: 'old-homepage.html', kind: 'file', ext: 'HTML', text: '<!-- 再见 -->\n', date: '今天 09:02', size: '1 KB' }], date: '今天 09:02' };
   const nodeAt = (path) => (path[0] === 'Trash' ? TRASH : path.reduce((node, name) => node?.children?.find((c) => c.name === name) || node, home));
 
@@ -823,7 +868,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
       size: [900, 540], min: [560, 320],
       view: () => shell(
         `<small>个人收藏</small>${[['clock', '最近使用', 'recents', '#0a84ff'], ['apps', '应用程序', 'Applications', '#0a84ff'], ['desktop', '桌面', 'Desktop', '#5e5ce6'], ['doc', '文稿', 'Documents', '#ff9500'], ['download', '下载', 'Downloads', '#30b94e'], ['photo', '图片', 'Pictures', '#ff2d78'], ['folder', '项目', 'Projects', '#0a84ff']].map(([icon, label, path, c]) => sideItem(icon === 'apps' ? 'grid' : icon, label, `data-path="${path}"`, c)).join('')}<small>位置</small>${sideItem('airdrop', '隔空投送', 'data-path="airdrop"', '#0a84ff')}${sideItem('trash', '废纸篓', 'data-path="Trash"', '#8e8e93')}`,
-        `${group(button('back', '后退', 'data-nav="-1"'), button('forward', '前进', 'data-nav="1"'))}<b data-title></b><span class="mac-gap"></span>${group(button('grid', '图标', 'data-view="grid"'), button('list', '列表', 'data-view="list"'))}<label class="mac-search">${symbol('search', 13)}<input type="text" placeholder="搜索" aria-label="搜索" data-filter /></label>`,
+        `${group(button('back', '后退', 'data-nav="-1"'), button('forward', '前进', 'data-nav="1"'))}<b data-title></b><span class="mac-gap"></span>${group(button('grid', '图标', 'data-view="grid"'), button('list', '列表', 'data-view="list"'))}<label class="mac-search os-glass">${symbol('search', 13)}<input type="text" placeholder="搜索" aria-label="搜索" data-filter /></label>`,
         '<div class="mac-files" data-files tabindex="0"></div><footer class="mac-status" data-status-line></footer>',
       ),
       bind(win, options) {
@@ -885,7 +930,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
 
     safari: {
       size: [1040, 640], min: [560, 360],
-      view: () => shell('', `${group(button('back', '后退', 'data-web="back"'), button('forward', '前进', 'data-web="forward"'))}<form class="mac-address" data-no-drag>${symbol('lock', 12)}<input type="text" aria-label="地址" spellcheck="false" placeholder="搜索或输入网站名称" /><button type="button" data-web="reload" aria-label="重新载入">${symbol('reload', 14)}</button></form>${group(button('plus', '起始页', 'data-web="home"'))}`, '<div class="mac-web" data-web-view></div>', 'is-web'),
+      view: () => shell('', `${group(button('back', '后退', 'data-web="back"'), button('forward', '前进', 'data-web="forward"'))}<form class="mac-address os-glass" data-no-drag>${symbol('lock', 12)}<input type="text" aria-label="地址" spellcheck="false" placeholder="搜索或输入网站名称" /><button type="button" data-web="reload" aria-label="重新载入">${symbol('reload', 14)}</button></form>${group(button('plus', '起始页', 'data-web="home"'))}`, '<div class="mac-web" data-web-view></div>', 'is-web'),
       bind(win) {
         const { el } = win;
         const view = $('[data-web-view]', el);
@@ -921,7 +966,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
 
     messages: {
       size: [820, 540], min: [560, 360],
-      view: () => shell(`<div class="mac-people" data-people></div>`, `<b data-title></b><span class="mac-gap"></span>${group(button('info', '详细信息'))}`, `<div class="mac-chat" data-chat></div><form class="mac-compose"><input type="text" placeholder="iMessage 信息" aria-label="输入信息" autocomplete="off" /><button type="submit" aria-label="发送">${symbol('send', 14)}</button></form>`, 'is-chat'),
+      view: () => shell(`<div class="mac-people" data-people></div>`, `<b data-title></b><span class="mac-gap"></span>${group(button('info', '详细信息'))}`, `<div class="mac-chat" data-chat></div><form class="mac-compose os-glass"><input type="text" placeholder="iMessage 信息" aria-label="输入信息" autocomplete="off" /><button type="submit" aria-label="发送">${symbol('send', 14)}</button></form>`, 'is-chat'),
       bind(win) { bindChat(win.el, $, win); },
     },
 
@@ -966,7 +1011,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
 
     calendar: {
       size: [900, 600], min: [620, 420],
-      view: () => shell('', `<b class="mac-calendar__title" data-title></b><span class="mac-gap"></span>${group(button('back', '上个月', 'data-shift="-1"'), button('forward', '下个月', 'data-shift="1"'))}<button class="mac-pill" type="button" data-shift="0">今天</button>`, '<div class="mac-calendar" data-grid></div>'),
+      view: () => shell('', `<b class="mac-calendar__title" data-title></b><span class="mac-gap"></span>${group(button('back', '上个月', 'data-shift="-1"'), button('forward', '下个月', 'data-shift="1"'))}<button class="mac-pill os-glass" type="button" data-shift="0">今天</button>`, '<div class="mac-calendar" data-grid></div>'),
       bind(win) {
         const { el } = win;
         const now = new Date();
@@ -1183,6 +1228,7 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
   }, { signal });
   window.addEventListener('resize', perFrame(() => {
     layoutDock();
+    paintWidgets();
     wins.forEach((win) => {
       if (win.tiled) win.rect = zone(win.tiled);
       else win.rect = { ...win.rect, x: clamp(win.rect.x, 80 - win.rect.w, root.clientWidth - 80), y: clamp(win.rect.y, MENU_H, root.clientHeight - 60) };
