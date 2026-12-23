@@ -1,0 +1,94 @@
+/* Material and basics shared by the macOS 27 and iOS 27 easter eggs. */
+body[data-page='macos27'] {
+  overflow: hidden !important;
+  background: #0b0f18;
+}
+body[data-page='macos27'] :is(.site-header, .site-footer, .ambient) {
+  display: none !important;
+}
+body[data-page='macos27'] #main {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  overflow: hidden;
+  outline: 0;
+  background: #0b0f18;
+}
+:is(.macos27-sim, .ios27-sim) {
+  --os-glass-rgb: 250 251 254;
+  --os-glass-a: 0.6;
+  --os-glass-blur: 26px;
+  --os-rim: rgb(255 255 255 / 0.72);
+  --os-rim-low: rgb(255 255 255 / 0.2);
+  --os-edge: rgb(0 0 0 / 0.1);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'PingFang SC', 'Noto Sans SC Variable', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0;
+}
+:is(.macos27-sim, .ios27-sim)[data-appearance='dark'] {
+  --os-glass-rgb: 34 36 42;
+  --os-rim: rgb(255 255 255 / 0.34);
+  --os-rim-low: rgb(255 255 255 / 0.07);
+  --os-edge: rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+:where(.macos27-sim, .ios27-sim) :where(button, input, textarea) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+}
+:where(.macos27-sim, .ios27-sim) :where(h2, h3, h4, p, dl, dd, figure) {
+  margin: 0;
+  max-width: none;
+  letter-spacing: 0;
+}
+:where(.macos27-sim, .ios27-sim) img {
+  max-width: none;
+}
+:is(.macos27-sim, .ios27-sim) :is(h1, h2, h3, h4) {
+  color: inherit;
+}
+:is(.macos27-sim, .ios27-sim) a {
+  text-decoration: none;
+}
+.os-icon {
+  display: block;
+  width: 100%;
+  height: auto;
+  -webkit-user-drag: none;
+}
+.os-symbol {
+  display: block;
+  flex: none;
+}
+
+/* Clear, bright-edged glass. One backdrop filter per floating panel. */
+.os-glass {
+  position: relative;
+  background: rgb(var(--os-glass-rgb) / var(--os-glass-a));
+  -webkit-backdrop-filter: blur(var(--os-glass-blur)) saturate(1.8);
+  backdrop-filter: blur(var(--os-glass-blur)) saturate(1.8);
+  box-shadow: 0 0 0 0.5px var(--os-edge), 0 14px 44px rgb(8 14 30 / 0.24), 0 2px 8px rgb(8 14 30 / 0.1);
+}
+.os-glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(145deg, var(--os-rim), var(--os-rim-low) 32%, var(--os-rim-low) 68%, var(--os-rim));
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.is-opaque .os-glass {
+  background: rgb(var(--os-glass-rgb));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

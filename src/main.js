@@ -599,6 +599,7 @@ async function navigateSpa(next, {
     const root = document.documentElement;
     root.classList.add('is-switching');
     const transition = document.startViewTransition(swap);
+    transition.ready.catch(() => {});
     transition.finished.catch(() => {}).then(() => {
       if (serial === routeSerial) root.classList.remove('is-switching');
     });

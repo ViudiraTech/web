@@ -1,612 +1,1139 @@
-import { systemButton, systemToggle, systemSlider, systemTabs, bindSystemControls } from './liquid-system-controls.js';
+import { systemTabs, systemToggle, systemSlider, bindSystemControls } from './liquid-system-controls.js';
 import { bindSystemGlassDynamics } from './system-glass-dynamics.js';
+import { hydrateLiquidGlass, destroyLiquidGlassWithin } from '../glass/liquid-glass.js';
 import { SpringValue, queueCatalogRender } from '../animation/catalog-motion.js';
-import { activateLiquidGlassElement, suspendLiquidGlassElement, setLiquidGlassState } from '../glass/liquid-glass.js';
+import { escapeHtml } from '../utils/html.js';
+import { appIcon, appIconUrl, fileIconUrl, symbol } from '../os27/icons.js';
+import { animate, clamp, lerp, reducedMotion, setReducedMotion } from '../os27/motion.js';
+import { player, timeText, tracks } from '../os27/player.js';
+import { calculate, createCalculator } from '../os27/calculator.js';
+import {
+  clockText, conversations, dateText, events, home, monthCells, noteStore, photos, picture, walk, weather, weekdays,
+} from '../os27/content.js';
 
-const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
-const mix = (a, b, p) => a + (b - a) * p;
+/*
+ * iOS 27 easter egg.
+ *
+ * Every running app is a real layer. Opening, going home and the app switcher
+ * all move that layer with springs that can be caught mid-flight, so a finger
+ * always takes over from wherever the motion happens to be.
+ */
 
 export function prefersIos27Simulator() {
   const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
   return coarse || Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 760;
 }
 
-function svg(body, size = 22, viewBox = '0 0 24 24') {
-  return `<svg viewBox="${viewBox}" width="${size}" height="${size}" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-}
+const iosToggle = (options) => systemToggle({ platform: 'ios', ...options });
+const iosSlider = (options) => systemSlider({ platform: 'ios', ...options });
+const iosTabs = (options) => systemTabs({ platform: 'ios', ...options });
 
-const icon = {
-  wifi: (s=17) => svg('<path d="M4.5 9.6a11 11 0 0 1 15 0"/><path d="M7.6 12.6a6.6 6.6 0 0 1 8.8 0"/><path d="M10.5 15.5a2.5 2.5 0 0 1 3 0"/><circle cx="12" cy="18.4" r=".7" fill="currentColor" stroke="none"/>', s),
-  battery: (s=20) => svg('<rect x="3" y="7" width="16" height="10" rx="2.4"/><path d="M21 10v4"/><path d="M5.3 9.3h10.6v5.4H5.3z" fill="currentColor" stroke="none"/>', s),
-  signal: (s=18) => svg('<path d="M4 18v-2M8 18v-5M12 18V10M16 18V7M20 18V4"/>', s),
-  search: (s=19) => svg('<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', s),
-  chevron: (s=18) => svg('<path d="m9 5 7 7-7 7"/>', s),
-  back: (s=19) => svg('<path d="m15 5-7 7 7 7"/>', s),
-  sliders: (s=20) => svg('<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="2.2" fill="currentColor" stroke="none"/>', s),
-  play: (s=20) => svg('<path d="m9 7 8 5-8 5Z" fill="currentColor" stroke="none"/>', s),
-  pause: (s=20) => svg('<path d="M8 6h3v12H8zM14 6h3v12h-3z" fill="currentColor" stroke="none"/>', s),
-  sun: (s=20) => svg('<circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M18.7 5.3l-1.5 1.5M6.8 17.2l-1.5 1.5"/>', s),
-  speaker: (s=20) => svg('<path d="M5 10v4h4l5 4V6l-5 4Z"/><path d="M17 9a4 4 0 0 1 0 6"/>', s),
-  lock: (s=20) => svg('<rect x="6" y="10" width="12" height="10" rx="3"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10"/>', s),
-  camera: (s=22) => svg('<path d="M4 8.5h4l1.5-2h5l1.5 2h4v10H4z"/><circle cx="12" cy="13.5" r="3.2"/>', s),
-  torch: (s=22) => svg('<path d="M8 3h8l-1.5 6h-5Z"/><path d="M10 9h4v10a2 2 0 0 1-4 0Z"/>', s),
-  airplane: (s=20) => svg('<path d="m3 14 8-3V4l2-1 1 7 6-2 1 2-6 4 1 6-2 1-3-6-5 2Z"/>', s),
-  bluetooth: (s=20) => svg('<path d="m12 3 5 5-10 8 5 5V3Zm0 0v18M7 8l10 8"/>', s),
-  plus: (s=20) => svg('<path d="M12 5v14M5 12h14"/>', s),
-  power: (s=20) => svg('<path d="M12 3v8"/><path d="M6.6 6.4a8 8 0 1 0 10.8 0"/>', s),
-  moon: (s=20) => svg('<path d="M19 15.5A7.5 7.5 0 0 1 8.5 5 7.5 7.5 0 1 0 19 15.5Z"/>', s),
-  rotation: (s=20) => svg('<path d="M7.2 7.1A7 7 0 0 1 19 10"/><path d="m19 5 .2 5-5-.2"/><path d="M16.8 16.9A7 7 0 0 1 5 14"/><path d="m5 19-.2-5 5 .2"/>', s),
-  mirror: (s=20) => svg('<rect x="3" y="5" width="13" height="10" rx="2"/><rect x="8" y="9" width="13" height="10" rx="2"/>', s),
+const LABELS = {
+  phone: '电话', safari: 'Safari', messages: '信息', music: '音乐', calendar: '日历', photos: '照片', camera: '相机', clock: '时钟',
+  weather: '天气', notes: '备忘录', reminders: '提醒事项', calculator: '计算器', files: '文件', store: 'App Store', settings: '设置',
 };
+const GRID = ['calendar', 'photos', 'camera', 'clock', 'weather', 'notes', 'reminders', 'calculator', 'files', 'store', 'settings'];
+const DOCK = ['phone', 'safari', 'messages', 'music'];
+const LIBRARY = [['建议', ['photos', 'music', 'messages', 'settings']], ['效率', ['notes', 'reminders', 'calendar', 'files']], ['创意', ['camera', 'photos', 'music']], ['工具', ['clock', 'calculator', 'weather', 'store']], ['社交', ['messages', 'phone']], ['浏览', ['safari', 'store']]];
+const WALLS = [['ios-light', 'ios-dark', '金门'], ['photo-5', 'photo-5', '塔下'], ['photo-2', 'photo-4', '正午与夜'], ['world-uinxed', 'world-uinxed', '琥珀'], ['world-spaceos', 'world-spaceos', '环']];
 
-const apps = [
-  ['messages','信息'],['calendar','日历'],['photos','照片'],['camera','相机'],
-  ['weather','天气'],['maps','地图'],['clock','时钟'],['notes','备忘录'],
-  ['store','App Store'],['files','文件'],['settings','设置'],['music','音乐'],
-];
-const dockApps = [['phone','电话'],['safari','Safari'],['messages','信息'],['music','音乐']];
+const launcher = (id, label = true) => `<button class="ios-launcher" type="button" data-launch="${id}" aria-label="${LABELS[id]}">${appIcon(id)}${label ? `<span>${LABELS[id]}</span>` : ''}</button>`;
 
-function appGlyph(kind, badge = '') {
-  const label = {
-    messages:'•••', calendar:'16', photos:'✣', camera:'◎', weather:'☼', maps:'⌁', clock:'◷', notes:'≡', store:'A', files:'▰', settings:'⚙', music:'♪', phone:'⌕', safari:'⌖'
-  }[kind] || '·';
-  return `<span class="ios27-icon ios27-icon--${kind}"><span>${label}</span>${badge ? `<b class="ios27-icon-badge">${badge}</b>` : ''}</span>`;
-}
-
-function appIcon(kind, label, { dock = false, badge = '' } = {}) {
-  return `<button class="ios27-app-icon-button${dock ? ' is-dock' : ''}" type="button" data-ios-app-open="${kind}" data-ios-app-label="${label}" aria-label="打开${label}">${appGlyph(kind, badge)}${dock ? '' : `<small>${label}</small>`}</button>`;
-}
-
-function iosButton({ label, className = '', preset = 'ios-control', attrs = '', ariaLabel = '' }) {
-  const role = preset === 'ios-clear-control' ? 'clear' : preset === 'ios-popover' ? 'popover' : 'control';
-  return systemButton({ platform: 'ios', role, label, className, attributes: attrs, ariaLabel });
-}
-const iosToggle = (options = {}) => systemToggle({ platform: 'ios', ...options });
-const iosSlider = (options = {}) => systemSlider({ platform: 'ios', ...options });
-const iosTabs = (options = {}) => systemTabs({ platform: 'ios', ...options });
-
-function statusBar() {
-  return `<div class="ios27-statusbar" data-ios-statusbar>
-    <strong data-ios-time>9:41</strong>
-    <button class="ios27-dynamic-island" data-ios-island type="button" aria-label="实时活动"><span class="ios27-island-dot"></span><span class="ios27-island-wave"><i></i><i></i><i></i><i></i></span><span class="ios27-island-copy"><b>夜航星</b><small>Viudira Music</small></span><span class="ios27-island-play">${icon.pause(17)}</span></button>
-    <div class="ios27-status-icons">${icon.signal()}${icon.wifi()}${icon.battery()}</div>
-  </div>`;
-}
-
-function lockScreen() {
-  return `<section class="ios27-lockscreen" data-ios-lockscreen aria-label="iOS 27 锁定屏幕">
-    <div class="ios27-lock-top"><span>${icon.lock(17)}</span><div data-ios-lock-date>8月16日 星期日</div><strong data-ios-lock-time>9:41</strong></div>
-    <div class="ios27-lock-widgets">
-      <div class="ios27-lock-widget ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-control" data-glass-live="true"><span>天津</span><b>28°</b><small>晴朗 · 最高 31°</small></div>
-      <div class="ios27-lock-widget ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-control" data-glass-live="true"><span>日程</span><b>今天</b><small>ViudiraTech · 20:00</small></div>
-    </div>
-    <div class="ios27-lock-notification ios27-material ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-popover" data-glass-live="true"><span>${appGlyph('messages')}</span><div><b>信息</b><small>Liquid Glass 已准备完成</small></div><time>现在</time></div>
-    <div class="ios27-lock-actions">
-      ${iosButton({label:icon.torch(),className:'ios27-lock-action',preset:'ios-clear-control',attrs:'aria-label="手电筒" data-ios-toast="手电筒"'})}
-      ${iosButton({label:icon.camera(),className:'ios27-lock-action',preset:'ios-clear-control',attrs:'aria-label="相机" data-ios-app-open="camera"'})}
-    </div>
-    <div class="ios27-swipe-hint">向上轻扫以打开</div>
-  </section>`;
-}
-
-function homeScreen() {
-  const grid = apps.map(([k,l], i) => appIcon(k,l,{badge:k==='messages'?'3':''})).join('');
-  const dock = dockApps.map(([k,l]) => appIcon(k,l,{dock:true,badge:k==='messages'?'3':''})).join('');
-  return `<section class="ios27-home" data-ios-home aria-label="iOS 27 主屏幕">
-    <div class="ios27-home-pages" data-ios-home-pages>
-      <div class="ios27-home-page ios27-home-page--main">
-        <div class="ios27-widget-stack">
-          <article class="ios27-widget ios27-widget--weather"><small>天津</small><strong>28°</strong><span>晴朗</span><em>31° / 23°</em></article>
-          <article class="ios27-widget ios27-widget--calendar"><small>8月</small><strong>16</strong><span>星期日</span><em>ViudiraTech · 20:00</em></article>
-        </div>
-        <div class="ios27-app-grid">${grid}</div>
-      </div>
-      <div class="ios27-home-page ios27-home-page--library">
-        <div class="ios27-library-title"><b>App 资源库</b><span>${icon.search(17)} 搜索</span></div>
-        <div class="ios27-library-groups">
-          <article><b>建议</b><div>${appGlyph('safari')}${appGlyph('messages')}${appGlyph('photos')}${appGlyph('music')}</div></article>
-          <article><b>效率</b><div>${appGlyph('files')}${appGlyph('notes')}${appGlyph('calendar')}${appGlyph('settings')}</div></article>
-          <article><b>创意</b><div>${appGlyph('camera')}${appGlyph('photos')}${appGlyph('music')}${appGlyph('store')}</div></article>
-          <article><b>工具</b><div>${appGlyph('clock')}${appGlyph('weather')}${appGlyph('maps')}${appGlyph('settings')}</div></article>
-        </div>
-      </div>
-    </div>
-    ${iosButton({ label:`${icon.search(16)}<span>搜索</span>`, className:'ios27-home-search', attrs:'data-ios-spotlight-open aria-label="搜索"' })}
-    <div class="ios27-page-dots"><i class="is-active"></i><i></i></div>
-    <div class="ios27-dock liquid-glass ios27-glass-primary ios27-material" data-glass-preset="ios-dock" data-glass-live="true" data-glass-keep-active="true">${dock}</div>
-  </section>`;
-}
-
-function appChrome(title, { back = false, trailing = '' } = {}) {
-  return `<header class="ios27-app-nav ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-control" data-glass-live="true"><div>${back ? iosButton({ label:icon.back(), className:'ios27-nav-control', preset:'ios-clear-control', attrs:'data-ios-app-back', ariaLabel:'返回' }) : '<span></span>'}</div><b>${title}</b><div>${trailing}</div></header>`;
-}
-
-function settingsApp() {
-  return `<article class="ios27-app ios27-app--settings" data-ios-app="settings" aria-label="设置">
-    ${appChrome('设置')}
-    <div class="ios27-app-scroll">
-      <h1>设置</h1>
-      <div class="ios27-settings-search">${icon.search(18)}<span>搜索</span></div>
-      <section class="ios27-settings-profile"><span class="ios27-avatar">V</span><div><b>Viudira</b><small>Apple 账户、iCloud 与更多</small></div>${icon.chevron(15)}</section>
-      <section class="ios27-settings-group">
-        <button><span class="ios27-setting-glyph is-blue">⌁</span><b>Wi‑Fi</b><small>Viudira 5G</small>${icon.chevron(14)}</button>
-        <button><span class="ios27-setting-glyph is-blue">ᛒ</span><b>蓝牙</b><small>打开</small>${icon.chevron(14)}</button>
-        <button><span class="ios27-setting-glyph is-green">▰</span><b>蜂窝网络</b>${icon.chevron(14)}</button>
-      </section>
-      <section class="ios27-settings-group ios27-glass-settings">
-        <div class="ios27-setting-row"><span class="ios27-setting-glyph is-violet">◌</span><div><b>Liquid Glass</b><small>iOS 27 外观</small></div></div>
-        <div class="ios27-setting-slider"><label>超透明</label>${iosSlider({value:58,ariaLabel:'Liquid Glass 外观',setting:'iosGlass'})}<label>着色</label></div>
-        <div class="ios27-setting-row"><div><b>减少透明度</b><small>使用更不透明的标准材质</small></div>${iosToggle({checked:false,ariaLabel:'减少透明度',setting:'iosReduceTransparency'})}</div>
-        <div class="ios27-setting-row"><div><b>减少动态效果</b><small>降低界面位移和缩放</small></div>${iosToggle({checked:false,ariaLabel:'减少动态效果',setting:'iosReduceMotion'})}</div>
-      </section>
-      <section class="ios27-settings-group"><button><span class="ios27-setting-glyph is-orange">☼</span><b>显示与亮度</b>${icon.chevron(14)}</button><button><span class="ios27-setting-glyph is-gray">⌂</span><b>主屏幕与 App 资源库</b>${icon.chevron(14)}</button><button><span class="ios27-setting-glyph is-red">◉</span><b>通知</b>${icon.chevron(14)}</button></section>
-    </div>
-  </article>`;
-}
-
-function safariApp() {
-  return `<article class="ios27-app ios27-app--safari" data-ios-app="safari" aria-label="Safari">
-    <div class="ios27-safari-page" data-ios-safari-page>
-      <div class="ios27-safari-hero"><small>Safari</small><h1>起始页</h1><p>iOS 27 把搜索与常用操作放在更靠近拇指的位置。</p></div>
-      <div class="ios27-safari-favorites"><button data-ios-toast="ViudiraTech"><span>V</span><b>ViudiraTech</b></button><button data-ios-toast="GitHub"><span>GH</span><b>GitHub</b></button><button data-ios-toast="开发文档"><span>⌘</span><b>开发文档</b></button><button data-ios-toast="Liquid Glass"><span>◌</span><b>Liquid Glass</b></button></div>
-      <section class="ios27-safari-card"><small>隐私报告</small><b>Safari 已阻止 18 个跨站跟踪器</b><span>18</span></section>
-      <section class="ios27-safari-card ios27-safari-reading"><small>阅读列表</small><b>Designing for Liquid Glass</b><p>让内容延伸到边缘，把导航和控件浮在最上层。</p></section>
-    </div>
-    <form class="ios27-safari-bottom ios27-material ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-popover" data-glass-live="true" data-ios-safari-form>${iosButton({label:icon.back(18),className:'ios27-bar-control',preset:'ios-clear-control',ariaLabel:'后退'})}<label>${icon.search(16)}<input data-ios-safari-input value="viudiratech.local" aria-label="Safari 地址"/></label>${iosButton({label:'▢',className:'ios27-bar-control',preset:'ios-clear-control',attrs:'data-ios-toast="标签页"',ariaLabel:'标签页'})}</form>
-  </article>`;
-}
-
-function messagesApp() {
-  return `<article class="ios27-app ios27-app--messages" data-ios-app="messages" aria-label="信息">
-    ${appChrome('信息', { trailing:iosButton({label:'＋',className:'ios27-nav-control',preset:'ios-clear-control',attrs:'data-ios-toast="新信息"',ariaLabel:'新信息'}) })}
-    <div class="ios27-app-scroll"><h1>信息</h1><div class="ios27-settings-search">${icon.search(18)}<span>搜索</span></div>
-      <div class="ios27-message-list">
-        <button data-ios-thread="viudira"><span class="ios27-avatar is-blue">V</span><div><b>ViudiraTech</b><small>Liquid Glass 已准备完成</small></div><time>15:30</time></button>
-        <button data-ios-thread="dev"><span class="ios27-avatar is-violet">D</span><div><b>开发讨论</b><small>iOS 27 动画已经接入。</small></div><time>14:52</time></button>
-        <button><span class="ios27-avatar is-green">U</span><div><b>Uinxed</b><small>新的构建通过了。</small></div><time>昨天</time></button>
-      </div>
-    </div>
-    <div class="ios27-thread" data-ios-thread-view aria-hidden="true"><header class="ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-control" data-glass-live="true">${iosButton({label:icon.back(),className:'ios27-nav-control',preset:'ios-clear-control',attrs:'data-ios-thread-close',ariaLabel:'返回'})}<span class="ios27-avatar is-blue">V</span><b>ViudiraTech</b></header><div class="ios27-thread-body"><span class="is-in">iOS 27 手机端已经不是缩小版 macOS 了。</span><span class="is-out">这次动画能随时打断吗？</span><span class="is-in">可以，直接从当前手势进度接管。</span></div><form class="ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-control" data-glass-live="true" data-ios-message-form><input placeholder="iMessage"/>${iosButton({label:'↑',className:'ios27-nav-control ios27-send-control',preset:'ios-clear-control',ariaLabel:'发送'})}</form></div>
-  </article>`;
-}
-
-function photosApp() {
-  const tiles = Array.from({length:24},(_,i)=>`<button style="--h:${(i*37)%360};--p:${i%5}" data-ios-toast="照片 ${i+1}"></button>`).join('');
-  return `<article class="ios27-app ios27-app--photos" data-ios-app="photos" aria-label="照片">${appChrome('照片')}<div class="ios27-app-scroll"><div class="ios27-photos-head"><h1>图库</h1>${iosButton({label:'选择',className:'ios27-nav-text',preset:'ios-clear-control'})}</div><div class="ios27-photo-grid">${tiles}</div></div>${iosTabs({className:'ios27-app-tabbar ios27-tabbar-shared',items:[{id:'library',label:'图库',icon:'▦'},{id:'featured',label:'精选',icon:'◇'},{id:'search',label:'搜索',icon:icon.search(17)}],selected:0,ariaLabel:'照片标签栏'})}</article>`;
-}
-
-function musicApp() {
-  return `<article class="ios27-app ios27-app--music" data-ios-app="music" aria-label="音乐">${appChrome('音乐')}<div class="ios27-app-scroll"><h1>主页</h1><div class="ios27-album-art"><i></i><i></i><i></i><span>Viudira</span></div><div class="ios27-now-title"><small>正在播放</small><b>夜航星</b><span>Viudira Mix</span></div><div class="ios27-music-progress"><i></i><span>1:48</span><span>-2:31</span></div><div class="ios27-music-controls">${iosButton({label:'↶',className:'ios27-music-control',preset:'ios-clear-control',ariaLabel:'上一首'})}${iosButton({label:icon.pause(28),className:'ios27-music-control ios27-music-control--primary',preset:'ios-clear-control',attrs:'data-ios-music-play',ariaLabel:'播放或暂停'})}${iosButton({label:'↷',className:'ios27-music-control',preset:'ios-clear-control',ariaLabel:'下一首'})}</div><div class="ios27-music-volume">${icon.speaker(18)}${iosSlider({value:46,ariaLabel:'音乐音量',setting:'iosMusicVolume'})}</div></div></article>`;
-}
-
-function notesApp() {
-  return `<article class="ios27-app ios27-app--notes" data-ios-app="notes" aria-label="备忘录">${appChrome('备忘录',{trailing:iosButton({label:'＋',className:'ios27-nav-control',preset:'ios-clear-control',attrs:'data-ios-toast="新备忘录"',ariaLabel:'新备忘录'})})}<div class="ios27-note-sheet"><small>8月16日 15:30</small><h1 contenteditable="true" data-ios-note-title>iOS 27 模拟器</h1><div contenteditable="true" data-ios-note-body>• 手机端直接进入 iOS 27\n• Liquid Glass 控件层\n• 手势动画可以随时打断\n• 设置会自动保存在浏览器里</div></div></article>`;
-}
-
-function filesApp() {
-  return `<article class="ios27-app ios27-app--files" data-ios-app="files" aria-label="文件">${appChrome('文件')}<div class="ios27-app-scroll"><h1>浏览</h1><div class="ios27-files-locations"><button><span class="is-blue">☁</span><div><b>iCloud Drive</b><small>12 个项目</small></div>${icon.chevron(14)}</button><button><span class="is-blue">⌕</span><div><b>我的 iPhone</b><small>4 个项目</small></div>${icon.chevron(14)}</button><button><span class="is-orange">⇩</span><div><b>下载项</b><small>3 个项目</small></div>${icon.chevron(14)}</button></div><h2>最近使用</h2><div class="ios27-file-cards"><button><span>MD</span><b>README.md</b><small>今天</small></button><button><span>GO</span><b>agent.go</b><small>今天</small></button><button><span>ZIP</span><b>build.zip</b><small>昨天</small></button></div></div></article>`;
-}
-
-function weatherApp() {
-  return `<article class="ios27-app ios27-app--weather" data-ios-app="weather" aria-label="天气">${appChrome('天气')}<div class="ios27-weather-scene"><small>天津市</small><strong>28°</strong><span>晴朗</span><em>最高 31°　最低 23°</em><div class="ios27-weather-hours ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-control" data-glass-live="true"><i>现在<b>28°</b></i><i>16时<b>29°</b></i><i>17时<b>29°</b></i><i>18时<b>28°</b></i><i>19时<b>27°</b></i></div><section class="ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-popover" data-glass-live="true"><b>10 日天气预报</b><p>今天　☀　23° ━━━━━ 31°</p><p>周一　☀　24° ━━━━━ 32°</p><p>周二　☁　24° ━━━━━ 30°</p></section></div></article>`;
-}
-
-function genericApp(kind, title) {
-  let body = '';
-  if (kind === 'camera') {
-    body = `<div class="ios27-camera-view"><div class="ios27-camera-top"><span>⚡</span><b>照片</b><span>⌃</span></div><div class="ios27-camera-focus"></div><div class="ios27-camera-modes"><b>电影</b><b>视频</b><b class="is-active">照片</b><b>人像</b><b>全景</b></div><div class="ios27-camera-controls"><span class="ios27-camera-preview"></span><button data-ios-toast="已拍摄" aria-label="拍照"></button><span>↻</span></div></div>`;
-  } else if (kind === 'calendar') {
-    body = `<div class="ios27-app-scroll ios27-calendar-app"><div class="ios27-calendar-head"><div><small>2026年</small><h1>8月</h1></div><button data-ios-toast="今天">今天</button></div><div class="ios27-calendar-week"><b>日</b><b>一</b><b>二</b><b>三</b><b>四</b><b>五</b><b>六</b></div><div class="ios27-calendar-grid">${Array.from({length:35},(_,i)=>{const d=i-5;return `<button class="${d===16?'is-today':''}${d<1||d>31?' is-outside':''}">${d<1?31+d:d>31?d-31:d}${d===16?'<i></i>':''}</button>`}).join('')}</div><section class="ios27-calendar-agenda"><b>今天</b><article><i></i><div><strong>ViudiraTech</strong><small>20:00–21:00</small></div></article><article><i class="is-blue"></i><div><strong>整理项目计划</strong><small>全天</small></div></article></section></div>`;
-  } else if (kind === 'maps') {
-    body = `<div class="ios27-map-app"><div class="ios27-map-canvas"><i class="r1"></i><i class="r2"></i><i class="river"></i><span class="pin p1">V</span><span class="pin p2">●</span><b>天津</b><small>南开区</small></div><div class="ios27-map-sheet ios27-material ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-popover" data-glass-live="true"><label>${icon.search(17)}<input placeholder="搜索地图"/></label><div class="ios27-map-shortcuts"><button><span>⌂</span><b>家</b></button><button><span>★</span><b>收藏</b></button><button><span>＋</span><b>添加</b></button></div><p><strong>附近</strong><span>咖啡 · 公园 · 地铁</span></p></div></div>`;
-  } else if (kind === 'clock') {
-    body = `<div class="ios27-app-scroll ios27-clock-app"><h1>世界时钟</h1><div class="ios27-clock-card"><div><b>天津</b><small>今天，+0 小时</small></div><strong>19:32</strong></div><div class="ios27-clock-card"><div><b>东京</b><small>今天，+1 小时</small></div><strong>20:32</strong></div><h2>闹钟</h2><div class="ios27-alarm-card"><span><b>07:00</b><small>工作日</small></span>${iosToggle({checked:true,ariaLabel:'07:00 闹钟',setting:'iosAlarm'})}</div><div class="ios27-alarm-card"><span><b>09:30</b><small>周末</small></span>${iosToggle({checked:false,ariaLabel:'09:30 闹钟',setting:'iosAlarmWeekend'})}</div></div>`;
-  } else if (kind === 'store') {
-    body = `<div class="ios27-app-scroll ios27-store-app"><small>星期日 · 8月16日</small><h1>今天</h1><article class="ios27-store-feature"><div><small>编辑精选</small><b>为创造而生</b><p>发现适合开发、设计与创作的新 App。</p></div><span>A</span></article><h2>本周热门</h2><div class="ios27-store-list">${[['V','Viudira Tools','开发工具'],['N','Nova Notes','效率'],['P','Pixel Lab','图形与设计']].map(([g,n,c])=>`<button><span>${g}</span><div><b>${n}</b><small>${c}</small></div><em>获取</em></button>`).join('')}</div></div>`;
-  } else if (kind === 'phone') {
-    body = `<div class="ios27-app-scroll ios27-phone-app"><h1>最近通话</h1><div class="ios27-phone-filter"><button class="is-active">全部</button><button>未接来电</button></div><div class="ios27-phone-list">${[['Viudira Team','19:06','↗'],['同学','昨天','↙'],['家人','星期五','↗'],['GitHub Voice','星期四','↙']].map(([n,t,a])=>`<button><span>${a}</span><div><b>${n}</b><small>手机</small></div><time>${t}</time><i>ⓘ</i></button>`).join('')}</div></div>`;
-  } else {
-    body = `<div class="ios27-generic-content">${appGlyph(kind)}<h1>${title}</h1><p>${title} 已接入 iOS 27 模拟器的系统导航与交互层。</p></div>`;
-  }
-  return `<article class="ios27-app ios27-app--${kind}" data-ios-app="${kind}" aria-label="${title}">${appChrome(title)}${body}</article>`;
-}
-
-function appStage() {
-  return `<div class="ios27-app-stage" data-ios-app-stage aria-hidden="true">${settingsApp()}${safariApp()}${messagesApp()}${photosApp()}${musicApp()}${notesApp()}${filesApp()}${weatherApp()}${genericApp('camera','相机')}${genericApp('calendar','日历')}${genericApp('maps','地图')}${genericApp('clock','时钟')}${genericApp('store','App Store')}${genericApp('phone','电话')}</div>`;
-}
-
-function controlCenter() {
-  const glass = 'ios27-system-glass liquid-glass ios27-glass-primary';
-  return `<aside class="ios27-overlay ios27-control-center" data-ios-control-center aria-hidden="true">
-    <div class="ios27-cc-chrome" data-ios-cc-chrome>
-      ${iosButton({label:icon.plus(),className:'ios27-cc-chrome-button',preset:'ios-clear-control',attrs:'data-ios-toast="添加控制"',ariaLabel:'添加控制'})}
-      <span class="ios27-cc-grabber" aria-hidden="true"></span>
-      ${iosButton({label:icon.power(),className:'ios27-cc-chrome-button',preset:'ios-clear-control',attrs:'data-ios-toast="电源选项"',ariaLabel:'电源选项'})}
-    </div>
-    <div class="ios27-cc-content" data-ios-cc-content>
-      <div class="ios27-cc-grid">
-        <section class="ios27-cc-module ios27-cc-connectivity ${glass}" data-glass-preset="ios-control" data-glass-live="true">
-          ${iosButton({label:icon.airplane(),className:'ios27-cc-round',preset:'ios-clear-control',attrs:'data-ios-cc-tile="airplane"',ariaLabel:'飞行模式'})}
-          ${iosButton({label:icon.wifi(20),className:'ios27-cc-round is-active',preset:'ios-clear-control',attrs:'data-ios-cc-tile="wifi"',ariaLabel:'Wi-Fi'})}
-          ${iosButton({label:icon.bluetooth(),className:'ios27-cc-round is-active',preset:'ios-clear-control',attrs:'data-ios-cc-tile="bluetooth"',ariaLabel:'蓝牙'})}
-          ${iosButton({label:icon.signal(19),className:'ios27-cc-round is-active',preset:'ios-clear-control',attrs:'data-ios-cc-tile="cell"',ariaLabel:'蜂窝网络'})}
-          <small>连接</small>
-        </section>
-        <section class="ios27-cc-module ios27-cc-nowplaying ${glass}" data-glass-preset="ios-control" data-glass-live="true">
-          <span class="ios27-cc-art">V</span><div><b>夜航星</b><small>Viudira Mix</small></div>
-          ${iosButton({label:icon.pause(),className:'ios27-cc-media-play',preset:'ios-clear-control',attrs:'data-ios-music-play',ariaLabel:'播放或暂停'})}
-          <div class="ios27-cc-media-progress" aria-hidden="true"><i></i></div>
-        </section>
-        ${iosButton({label:`<b>${icon.moon(21)}</b><span>专注模式</span>`,className:'ios27-cc-wide ios27-cc-small-shared',preset:'ios-clear-control',attrs:'data-ios-cc-tile="focus"'})}
-        ${iosButton({label:`<b>${icon.mirror(21)}</b><span>屏幕镜像</span>`,className:'ios27-cc-wide ios27-cc-small-shared',preset:'ios-clear-control',attrs:'data-ios-toast="屏幕镜像"'})}
-        <section class="ios27-cc-module ios27-cc-vertical-slider ios27-cc-brightness ${glass}" data-glass-preset="ios-control" data-glass-live="true"><span>${icon.sun(19)}</span><div>${iosSlider({value:72,ariaLabel:'亮度',setting:'iosBrightness'})}</div></section>
-        <section class="ios27-cc-module ios27-cc-vertical-slider ios27-cc-volume ${glass}" data-glass-preset="ios-control" data-glass-live="true"><span>${icon.speaker(19)}</span><div>${iosSlider({value:44,ariaLabel:'音量',setting:'iosVolume'})}</div></section>
-        ${iosButton({label:`<b>${icon.rotation(20)}</b><span>方向锁定</span>`,className:'ios27-cc-utility ios27-cc-small-shared',preset:'ios-clear-control',attrs:'data-ios-cc-tile="rotation"'})}
-        ${iosButton({label:`<b>${icon.torch(20)}</b><span>手电筒</span>`,className:'ios27-cc-utility ios27-cc-small-shared',preset:'ios-clear-control',attrs:'data-ios-toast="手电筒"'})}
-        ${iosButton({label:`<b>${icon.camera(20)}</b><span>相机</span>`,className:'ios27-cc-utility ios27-cc-small-shared',preset:'ios-clear-control',attrs:'data-ios-app-open="camera"'})}
-      </div>
-    </div>
-    <nav class="ios27-cc-page-rail" data-ios-cc-rail aria-label="控制中心页面"><i class="is-active"></i><i></i><i></i></nav>
-  </aside>`;
-}
-
-function notificationCenter() {
-  return `<aside class="ios27-overlay ios27-notification-center" data-ios-notifications aria-hidden="true"><header><small>8月16日</small><strong>星期日</strong></header><div class="ios27-notification-stack"><article class="ios27-material ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-popover" data-glass-live="true"><span>${appGlyph('messages')}</span><div><b>信息</b><p>iOS 27 手机端模拟已经启用。</p></div><time>现在</time></article><article class="ios27-material ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-popover" data-glass-live="true"><span>${appGlyph('calendar')}</span><div><b>日历</b><p>20:00 · ViudiraTech</p></div><time>1小时前</time></article></div></aside>`;
-}
-
-function spotlight() {
-  return `<aside class="ios27-spotlight" data-ios-spotlight aria-hidden="true"><div class="ios27-spotlight-search liquid-glass ios27-glass-primary ios27-material" data-glass-preset="ios-popover" data-glass-live="true" data-glass-keep-active="true">${icon.search(20)}<input data-ios-spotlight-input placeholder="搜索 App 和内容"/>${iosButton({label:'取消',className:'ios27-nav-text',preset:'ios-clear-control',attrs:'data-ios-spotlight-close'})}</div><div class="ios27-spotlight-results ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-popover" data-glass-live="true" data-ios-spotlight-results></div></aside>`;
-}
-
-function appContextMenu() {
-  return `<aside class="ios27-context-menu ios27-system-glass liquid-glass ios27-glass-primary" data-glass-preset="ios-popover" data-glass-live="true" data-ios-context-menu aria-hidden="true">
-    <header><span data-ios-context-icon>${appGlyph('messages')}</span><div><b data-ios-context-title>信息</b><small>快捷操作</small></div></header>
-    ${iosButton({label:'打开',className:'ios27-context-action',preset:'ios-clear-control',attrs:'data-ios-context-action="open"'})}
-    ${iosButton({label:'编辑主屏幕',className:'ios27-context-action',preset:'ios-clear-control',attrs:'data-ios-context-action="edit"'})}
-    ${iosButton({label:'共享 App',className:'ios27-context-action',preset:'ios-clear-control',attrs:'data-ios-context-action="share"'})}
-    ${iosButton({label:'移除 App',className:'ios27-context-action is-danger',preset:'ios-clear-control',attrs:'data-ios-context-action="remove"'})}
-  </aside>`;
-}
-
-function promoteIosSystemGlass(root) {
-  // The heavy displacement filter is grouped at actual system chrome boundaries.
-  // Secondary rows remain lightweight material so iPhone-class GPUs don't render
-  // dozens of independent full-resolution backdrop filters every frame.
-  root.querySelectorAll('.ios27-system-glass').forEach((element) => {
-    element.classList.add('liquid-glass', 'ios27-glass-primary');
-    element.dataset.glassLive = 'true';
-    if (!element.dataset.glassPreset) element.dataset.glassPreset = 'ios-control';
-    // Navigation bars/widgets are visually glass but do not each need their own
-    // live backdrop lens. Large popovers/Dock retain real refraction; compact
-    // chrome shares the same material paint as a surface-only layer.
-    if (element.dataset.glassPreset === 'ios-control' || element.classList.contains('ios27-control-center')) {
-      element.dataset.glassSurfaceOnly = 'true';
-    }
-  });
+function lockWidgets() {
+  return `<div class="ios-lock__widgets"><div>${symbol('sun', 20)}<span><b>${weather.now}°</b><small>${weather.low}° / ${weather.high}°</small></span></div><div>${symbol('clock', 20)}<span><b>${events[0].title}</b><small>${events[0].time} – ${events[0].end}</small></span></div></div>`;
 }
 
 export function ios27Simulator() {
-  return `<section class="ios27-sim" data-ios27-sim data-ios-state="locked" aria-label="iOS 27 模拟器">
-    <div class="ios27-wallpaper" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="ios27-scene-dim" data-ios-scene-dim></div>
-    ${statusBar()}${homeScreen()}${lockScreen()}${appStage()}${controlCenter()}${notificationCenter()}${spotlight()}${appContextMenu()}
-    <div class="ios27-top-gesture ios27-top-gesture--left" data-ios-notification-gesture></div><div class="ios27-top-gesture ios27-top-gesture--right" data-ios-cc-gesture></div>
-    <div class="ios27-home-gesture" data-ios-home-gesture><span></span></div>
-    <div class="ios27-toast ios27-material" data-ios-toast-box aria-live="polite"></div>
-    ${iosButton({label:'退出模拟器',className:'ios27-exit',preset:'ios-clear-control',attrs:'data-ios-exit',ariaLabel:'退出 iOS 27 模拟器'})}
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const today = events.filter((e) => e.offset === 0);
+  const now = new Date();
+  const walls = (kind) => `<div class="ios-wall" data-wall="${kind}"><img class="is-light" src="${picture('ios-light')}" alt="" draggable="false" /><img class="is-dark" src="${picture('ios-dark')}" alt="" draggable="false" /></div>`;
+  return `<section class="ios27-sim" data-ios27-sim data-appearance="${dark ? 'dark' : 'light'}" aria-label="iOS 27 模拟器">
+    ${walls('home')}
+    <div class="ios-home" data-home>
+      <div class="ios-pages" data-pages>
+        <div class="ios-page"><div class="ios-widgets">
+          <button class="ios-widget is-weather" type="button" data-launch="weather" data-as="weather"><b>${weather.city}</b><strong>${weather.now}°</strong>${symbol('sun', 17)}<small>${weather.text}<br />最高 ${weather.high}° 最低 ${weather.low}°</small></button>
+          <button class="ios-widget is-calendar" type="button" data-launch="calendar" data-as="calendar"><b>星期${weekdays[now.getDay()]}</b><strong>${now.getDate()}</strong>${today.map((e) => `<small style="--c:${e.color}"><i>${e.title}</i>${e.time}</small>`).join('')}</button>
+          <span>天气</span><span>日历</span>
+        </div><div class="ios-grid">${GRID.map((id) => launcher(id)).join('')}</div></div>
+        <div class="ios-page is-library"><button class="ios-library__search" type="button" data-spotlight>${symbol('search', 16)}App 资源库</button><div class="ios-library">${LIBRARY.map(([name, ids]) => `<section><div>${ids.map((id) => launcher(id, false)).join('')}</div><b>${name}</b></section>`).join('')}</div></div>
+      </div>
+      <button class="ios-pill os-glass" type="button" data-spotlight data-pill>${symbol('search', 12)}<span>搜索</span><i class="is-on"></i><i></i></button>
+      <div class="ios-dock" data-dockbar><span class="ios-dock__glass liquid-glass" data-glass-preset="ios-dock" data-glass-live="true" data-glass-keep-active="true" aria-hidden="true"></span>${DOCK.map((id) => launcher(id, false)).join('')}</div>
+    </div>
+    <div class="ios-veil" data-veil></div>
+    <div class="ios-apps" data-apps></div>
+    <div class="ios-spot" data-spot aria-hidden="true"><div class="ios-spot__list" data-spot-list></div><label>${symbol('search', 18)}<input type="text" placeholder="搜索" aria-label="搜索" autocomplete="off" spellcheck="false" enterkeyhint="go" /></label></div>
+    <div class="ios-cover" data-cover aria-label="锁定屏幕">
+      ${walls('lock')}
+      <div class="ios-lock"><div class="ios-lock__date" data-lock-date></div><div class="ios-lock__time" data-lock-time></div>${lockWidgets()}</div>
+      <div class="ios-notes" data-notes>
+        ${[['messages', '内核小组', '好，页表那段多看两眼。', '刚刚'], ['calendar', today[0].title, `今天 ${today[0].time} 开始`, '10 分钟前'], ['photos', '新的回忆', '雾海之上，6 张照片', '1 小时前']].map(([id, title, text, time]) => `<article class="os-glass" data-note-app="${id}">${appIcon(id)}<div><b>${title}</b><p>${text}</p></div><time>${time}</time></article>`).join('')}
+      </div>
+      <div class="ios-lock__actions"><button class="os-glass" type="button" data-torch aria-label="手电筒">${symbol('torch', 24)}</button><span>向上轻扫以解锁</span><button class="os-glass" type="button" data-lock-camera aria-label="相机">${symbol('camera', 25)}</button></div>
+    </div>
+    <div class="ios-cc" data-cc aria-hidden="true"></div>
+    <div class="ios-dimmer" data-dimmer aria-hidden="true"></div>
+    <div class="ios-status" data-status><b data-time></b><span class="ios-status__icons">${symbol('cellular', 12)}${symbol('wifi', 12.5)}${symbol('battery', 13)}</span></div>
+    <button class="ios-island" type="button" data-island aria-label="灵动岛"></button>
+    <div class="ios-homebar" data-homebar><i></i></div>
+    <div class="ios-menu-layer" data-menu-layer></div>
   </section>`;
 }
 
-function makeSpring(initial, render, options={ dampingRatio:.82, stiffness:420, threshold:.001 }) {
-  const spring = new SpringValue(initial, render);
-  return {
-    spring,
-    get value(){ return spring.value; },
-    get velocity(){ return spring.velocity; },
-    snap(v){ spring.snap(clamp(v)); },
-    interrupt(){ spring.interrupt({ preserveVelocity: true }); },
-    direct(v, velocity=0){ spring.direct(clamp(v), velocity); },
-    to(v, opts={}){ spring.to(clamp(v), {...options,...opts}); },
-  };
-}
-
-function bindDirectGesture(zone, { onStart, onMove, onEnd }) {
-  if (!zone) return () => {};
-  let active = false, id = null;
-  let sx=0, sy=0, lx=0, ly=0, lastT=0, velocityY=0, velocityX=0;
-  let pendingMove=null, moveRaf=0;
-  const flushMove=()=>{ moveRaf=0; if(!pendingMove)return; const payload=pendingMove; pendingMove=null; onMove?.(payload); };
-  const queueMove=(payload)=>{ pendingMove=payload; if(!moveRaf)moveRaf=requestAnimationFrame(flushMove); };
-  const onDown=(e)=>{
-    if(e.pointerType==='mouse'&&e.button!==0)return;
-    active=true; id=e.pointerId; sx=lx=e.clientX; sy=ly=e.clientY; lastT=performance.now(); velocityX=velocityY=0; pendingMove=null;
-    if(onStart?.(e)===false){active=false;id=null;return;}
-    zone.setPointerCapture?.(id);
-  };
-  const onPointerMove=(e)=>{
-    if(!active||e.pointerId!==id)return;
-    const now=performance.now(),dt=Math.max(now-lastT,1);
-    const vx=(e.clientX-lx)/dt,vy=(e.clientY-ly)/dt;
-    velocityX=velocityX*.62+vx*.38; velocityY=velocityY*.62+vy*.38;
-    lx=e.clientX;ly=e.clientY;lastT=now;
-    queueMove({event:e,dx:e.clientX-sx,dy:e.clientY-sy,velocityX,velocityY});
-  };
-  const finish=(e,cancel=false)=>{
-    if(!active||(e.pointerId!=null&&e.pointerId!==id))return;
-    active=false; if(moveRaf)cancelAnimationFrame(moveRaf); moveRaf=0; flushMove();
-    onEnd?.({event:e,dx:lx-sx,dy:ly-sy,velocityX,velocityY,cancel}); id=null;
-  };
-  const onUp=e=>finish(e,false),onCancel=e=>finish(e,true);
-  zone.addEventListener('pointerdown',onDown); zone.addEventListener('pointermove',onPointerMove); zone.addEventListener('pointerup',onUp); zone.addEventListener('pointercancel',onCancel);
-  return ()=>{ if(moveRaf)cancelAnimationFrame(moveRaf); zone.removeEventListener('pointerdown',onDown); zone.removeEventListener('pointermove',onPointerMove); zone.removeEventListener('pointerup',onUp); zone.removeEventListener('pointercancel',onCancel); };
-}
-
-function showToast(root, text) {
-  const box=root.querySelector('[data-ios-toast-box]'); if(!box) return; box.textContent=text; box.classList.add('is-visible'); clearTimeout(root._iosToastTimer); root._iosToastTimer=setTimeout(()=>box.classList.remove('is-visible'),1300);
-}
-
-function searchResults(root, query='') {
-  const q=query.trim().toLowerCase();
-  const matches=[...apps,...dockApps].filter(([k,l])=>!q || `${k} ${l}`.toLowerCase().includes(q)).slice(0,8);
-  return matches.map(([k,l])=>`<button data-ios-app-open="${k}">${appGlyph(k)}<span><b>${l}</b><small>App</small></span>${icon.chevron(14)}</button>`).join('') || '<p>没有找到结果</p>';
-}
-
-export function bindIos27Simulator(root=document.querySelector('[data-ios27-sim]')) {
-  if(!root || root.dataset.iosBound==='1') return;
-  root.dataset.iosBound='1';
-  promoteIosSystemGlass(root);
-  root.querySelectorAll('.ios27-glass-primary[data-glass-preset^="ios-"]').forEach((el)=>{
-    const inInactiveApp=el.closest('[data-ios-app]:not(.is-active)');
-    const inHiddenOverlay=el.closest('[aria-hidden="true"]');
-    if(!inInactiveApp && !inHiddenOverlay){const r=el.getBoundingClientRect();if(r.width>.5&&r.height>.5)activateLiquidGlassElement(el);}
-  });
+export function bindIos27Simulator(root = document.querySelector('[data-ios27-sim]')) {
+  if (!root || root.dataset.bound === '1') return;
+  root.dataset.bound = '1';
   bindSystemControls(root);
   bindSystemGlassDynamics(root, { platform: 'ios' });
 
-  const status=root.querySelector('[data-ios-statusbar]');
-  const home=root.querySelector('[data-ios-home]');
-  const lock=root.querySelector('[data-ios-lockscreen]');
-  const stage=root.querySelector('[data-ios-app-stage]');
-  const cc=root.querySelector('[data-ios-control-center]');
-  const notifications=root.querySelector('[data-ios-notifications]');
-  const spotlight=root.querySelector('[data-ios-spotlight]');
-  const contextMenu=root.querySelector('[data-ios-context-menu]');
-  const dim=root.querySelector('[data-ios-scene-dim]');
-  const ccContent=cc.querySelector('[data-ios-cc-content]');
-  const ccChrome=cc.querySelector('[data-ios-cc-chrome]');
-  const ccRail=cc.querySelector('[data-ios-cc-rail]');
-  const homePages=root.querySelector('[data-ios-home-pages]');
-  const pageDots=[...root.querySelectorAll('.ios27-page-dots i')];
-  let unlocked=false, activeApp='', sourceRect=null, page=0;
-  let simWidth=Math.max(root.clientWidth,1), simHeight=Math.max(root.clientHeight,1), simLeft=0, simTop=0;
-  const updateSimMetrics=()=>{const r=root.getBoundingClientRect();simWidth=Math.max(r.width,1);simHeight=Math.max(r.height,1);simLeft=r.left;simTop=r.top;};
-  updateSimMetrics();
-  const simResizeObserver=new ResizeObserver(updateSimMetrics); simResizeObserver.observe(root);
-  const homePrimaryGlass=[...root.querySelectorAll('.ios27-home .ios27-glass-primary')];
-  const lockSystemGlass=[...lock.querySelectorAll('.ios27-system-glass')];
-  const ccSystemGlass=[...cc.querySelectorAll('.ios27-system-glass')];
-  const notificationSystemGlass=[...notifications.querySelectorAll('.ios27-system-glass')];
-  const spotlightSystemGlass=[...spotlight.querySelectorAll('.ios27-system-glass')];
-  const spotlightGlass=root.querySelector('.ios27-spotlight-search.liquid-glass');
-  const contextGlass=contextMenu;
-  const setGlassGroupActive=(elements,active)=>elements.forEach(active?activateLiquidGlassElement:suspendLiquidGlassElement);
-  const setActiveAppGlass=(app,active)=>app?.querySelectorAll('.ios27-system-glass').forEach(active?activateLiquidGlassElement:suspendLiquidGlassElement);
-  let homePrimaryActive=true;
-  const setHomePrimaryActive=(active)=>{
-    if(homePrimaryActive===active)return; homePrimaryActive=active;
-    homePrimaryGlass.forEach(active?activateLiquidGlassElement:suspendLiquidGlassElement);
+  const $ = (selector, scope = root) => scope.querySelector(selector);
+  const $$ = (selector, scope = root) => [...scope.querySelectorAll(selector)];
+  const life = new AbortController();
+  const { signal } = life;
+  const homeEl = $('[data-home]');
+  const pages = $('[data-pages]');
+  const appsEl = $('[data-apps]');
+  const veil = $('[data-veil]');
+  const cover = $('[data-cover]');
+  const cc = $('[data-cc]');
+  const spot = $('[data-spot]');
+  const island = $('[data-island]');
+  let W = root.clientWidth;
+  let H = root.clientHeight;
+  const running = new Map();
+  const captured = [];
+  const state = { mode: 'home', app: null, locked: true, page: 0, brightness: 1, appearanceAuto: true };
+  const toggles = { airplane: false, cellular: true, wifi: true, bluetooth: true, focus: false, rotation: true, torch: false };
+
+  const SPRING_APP = { stiffness: 210, dampingRatio: 0.84, threshold: 0.2 };
+  const SPRING_SHEET = { stiffness: 230, dampingRatio: 0.92, threshold: 0.0008 };
+  const mount = (scope) => { bindSystemControls(scope); hydrateLiquidGlass(scope); };
+  const spring = (value, render) => new SpringValue(value, () => queueCatalogRender(render));
+  const local = (event) => { const r = root.getBoundingClientRect(); return { x: event.clientX - r.left, y: event.clientY - r.top }; };
+
+  /* One pointer session with slop, axis choice and release velocity (px/s). */
+  function track(event, { begin, move, end, slop = 8 }) {
+    const id = event.pointerId;
+    const from = { x: event.clientX, y: event.clientY };
+    const log = [];
+    let on = false;
+    const session = new AbortController();
+    const read = (e) => ({ dx: e.clientX - from.x, dy: e.clientY - from.y });
+    const options = { signal: session.signal };
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      const d = read(e);
+      log.push([performance.now(), d.dx, d.dy]);
+      if (log.length > 12) log.shift();
+      if (!on) {
+        if (Math.hypot(d.dx, d.dy) < slop) return;
+        if (begin && begin(d.dx, d.dy) === false) { session.abort(); return; }
+        on = true;
+        root.classList.add('is-dragging');
+      }
+      move?.(d.dx, d.dy, e);
+    }, options);
+    const finish = (e) => {
+      if (e.pointerId !== id) return;
+      session.abort();
+      root.classList.remove('is-dragging');
+      const t = performance.now();
+      const old = log.find(([at]) => t - at < 90) || log[log.length - 1];
+      const last = log[log.length - 1];
+      const dt = old && last ? Math.max(t - old[0], 8) : 1;
+      const v = old && last && t - last[0] < 70 ? { vx: ((last[1] - old[1]) / dt) * 1000, vy: ((last[2] - old[2]) / dt) * 1000 } : { vx: 0, vy: 0 };
+      if (on) root.addEventListener('click', (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true, signal: AbortSignal.timeout(60) });
+      end?.({ ...read(e), ...v, moved: on, cancelled: e.type === 'pointercancel', event: e });
+    };
+    window.addEventListener('pointerup', finish, options);
+    window.addEventListener('pointercancel', finish, options);
+  }
+
+  /* Home screen ----------------------------------------------------------- */
+  const depth = spring(0, renderHome);
+  const pageSpring = spring(0, renderHome);
+  const coverSpring = spring(1, renderCover);
+  function renderHome() {
+    const d = clamp(depth.value, 0, 1.1);
+    const c = clamp(coverSpring.value);
+    const s = 1 - 0.09 * d - 0.14 * c;
+    homeEl.style.transform = `scale(${s.toFixed(4)})`;
+    homeEl.style.opacity = clamp(1 - d * 0.9 - c * 0.8).toFixed(3);
+    homeEl.style.visibility = d > 0.995 || c > 0.995 ? 'hidden' : 'visible';
+    $('[data-wall="home"]').style.transform = `scale(${(1 + 0.1 * d + 0.06 * c).toFixed(4)})`;
+    pages.style.transform = `translate3d(${(-pageSpring.value * W).toFixed(2)}px,0,0)`;
+    const lib = clamp(pageSpring.value);
+    $('[data-dockbar]').style.transform = `translateY(${(lib * 175).toFixed(1)}px)`;
+    $('[data-pill]').style.transform = `translate(-50%,${(lib * 175).toFixed(1)}px)`;
+  }
+  function goPage(index, velocity = 0) {
+    state.page = clamp(index, 0, 1);
+    $$('[data-pill] i').forEach((dot, i) => dot.classList.toggle('is-on', i === state.page));
+    pageSpring.velocity = velocity;
+    pageSpring.to(state.page, { stiffness: 200, dampingRatio: 0.92, threshold: 0.0005 });
+  }
+
+  /* App layers ------------------------------------------------------------ */
+  function iconRect(id) {
+    const el = $$(`[data-launch="${id}"] .os-icon`, homeEl).find((img) => { const r = img.getBoundingClientRect(); const b = root.getBoundingClientRect(); return r.width && r.left >= b.left - 2 && r.right <= b.right + 2; });
+    if (!el || (state.page && !el.closest('.is-library'))) return { x: W / 2, y: H * 0.46, w: W * 0.16, el: null };
+    const base = root.getBoundingClientRect();
+    const old = homeEl.style.transform;
+    homeEl.style.transform = 'none';
+    const r = el.getBoundingClientRect();
+    homeEl.style.transform = old;
+    return { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, w: r.width, el };
+  }
+  function layerFor(id) {
+    if (running.has(id)) return running.get(id);
+    const app = APPS[id];
+    const el = document.createElement('div');
+    el.className = 'ios-card';
+    el.dataset.app = id;
+    el.innerHTML = `<div class="ios-card__tag">${appIcon(id)}<b>${LABELS[id]}</b></div><div class="ios-card__screen${app.dark ? ' is-dark-app' : ''}"><div class="ios-app ios-app--${id}">${app.view()}</div><img class="ios-card__icon" src="${appIconUrl(id)}" alt="" draggable="false" /></div>`;
+    el.classList.add('is-shown');
+    appsEl.append(el);
+    const layer = { id, app, el, screen: $('.ios-card__screen', el), icon: $('.ios-card__icon', el), tag: $('.ios-card__tag', el), cleanup: [], closing: false, order: 0 };
+    const draw = () => renderLayer(layer);
+    Object.assign(layer, { x: spring(W / 2, draw), y: spring(H / 2, draw), w: spring(W, draw), h: spring(H, draw), m: spring(0, draw) });
+    running.set(id, layer);
+    app.bind?.(layer, el);
+    mount(el);
+    if (running.size > 7) { const oldest = [...running.values()].filter((l) => l !== layer).sort((a, b) => a.order - b.order)[0]; discard(oldest); }
+    return layer;
+  }
+  function discard(layer) {
+    layer.cleanup.forEach((fn) => fn());
+    destroyLiquidGlassWithin(layer.el);
+    layer.el.remove();
+    running.delete(layer.id);
+  }
+  function renderLayer(layer) {
+    const w = Math.max(layer.w.value, 1);
+    const h = Math.max(layer.h.value, 1);
+    const k = w / W;
+    const m = clamp(layer.m.value);
+    layer.el.style.transform = `translate3d(${(layer.x.value - w / 2).toFixed(2)}px,${(layer.y.value - h / 2).toFixed(2)}px,0) scale(${k.toFixed(5)})`;
+    const away = clamp((W - w) / (W * 0.05));
+    const radius = lerp(w * 0.235, 40 * away, m) / k;
+    const full = m > 0.999 && away < 0.001;
+    layer.screen.style.clipPath = full ? 'none' : `inset(0 0 ${Math.max(0, H - h / k).toFixed(2)}px 0 round ${radius.toFixed(2)}px)`;
+    layer.icon.style.opacity = clamp(1 - (m - 0.18) / 0.4).toFixed(3);
+    layer.icon.style.visibility = m > 0.6 ? 'hidden' : '';
+    if (layer.closing && layer.w.isSettled(3) && layer.x.isSettled(3) && layer.y.isSettled(3)) finishClose(layer);
+  }
+  function finishClose(layer) {
+    layer.closing = false;
+    layer.el.classList.remove('is-shown');
+    if (layer.source) layer.source.style.visibility = '';
+  }
+  const fullScreen = (layer, velocity) => {
+    if (velocity) { layer.x.velocity = velocity.vx || 0; layer.y.velocity = velocity.vy || 0; }
+    layer.closing = false;
+    layer.x.to(W / 2, SPRING_APP);
+    layer.y.to(H / 2, SPRING_APP);
+    layer.w.to(W, SPRING_APP);
+    layer.h.to(H, SPRING_APP);
+    layer.m.to(1, { stiffness: 260, dampingRatio: 1, threshold: 0.001 });
   };
-  // Lock screen starts above Home. Do not keep two large displacement lenses
-  // composited underneath it; wake them just before Home becomes visible.
-  setHomePrimaryActive(false);
-  setGlassGroupActive(lockSystemGlass,true);
-  setGlassGroupActive(ccSystemGlass,false);
-  setGlassGroupActive(notificationSystemGlass,false);
-  setGlassGroupActive(spotlightSystemGlass,false);
-  suspendLiquidGlassElement(spotlightGlass);
-  suspendLiquidGlassElement(contextGlass);
-
-  const renderUnlock=(p)=>{
-    root.style.setProperty('--ios-unlock',p.toFixed(4));
-    lock.style.transform=`translate3d(0,${(-22*p).toFixed(2)}%,0) scale(${mix(1,.985,p).toFixed(4)})`;
-    lock.style.opacity=(1-p).toFixed(4); home.style.opacity=p.toFixed(4); home.style.transform=`scale(${mix(.94,1,p).toFixed(4)})`;
-    if(p>.22 && !activeApp && !document.hidden)setHomePrimaryActive(true);
-    else if(p<.04)setHomePrimaryActive(false);
-    if(p>.995){ lock.style.pointerEvents='none'; unlocked=true; root.dataset.iosState='home'; setGlassGroupActive(lockSystemGlass,false); } else if(p<.005){ lock.style.pointerEvents='auto'; unlocked=false; root.dataset.iosState='locked'; setGlassGroupActive(lockSystemGlass,true); }
-  };
-  const unlock=makeSpring(0,renderUnlock,{dampingRatio:.88,stiffness:360});
-
-  const renderApp=(p)=>{
-    const src=sourceRect||{left:simWidth/2-28,top:simHeight-95,width:56,height:56};
-    const cx=src.left+src.width/2-simLeft,cy=src.top+src.height/2-simTop;
-    const dx=cx-simWidth/2,dy=cy-simHeight/2;
-    const s0=Math.max(.075,Math.min(src.width/simWidth,src.height/simHeight)*1.15),scale=mix(s0,1,p);
-    stage.style.transform=`translate3d(${(dx*(1-p)).toFixed(2)}px,${(dy*(1-p)).toFixed(2)}px,0) scale(${scale.toFixed(5)})`;
-    stage.style.opacity=clamp(p*1.35).toFixed(4); stage.style.pointerEvents=p>.97?'auto':'none'; stage.classList.toggle('is-open',p>.985);
-    home.style.transform=`translate3d(0,0,0) scale(${mix(1,.925,p).toFixed(4)})`; home.style.opacity=mix(1,.52,p).toFixed(4);
-    status.classList.toggle('is-app',p>.55);
-    if(p>.08)setHomePrimaryActive(false); else if(p<.02 && unlocked && !document.hidden)setHomePrimaryActive(true);
-    if(p<.005){const closing=activeApp?root.querySelector(`[data-ios-app="${activeApp}"]`):null;setActiveAppGlass(closing,false);stage.setAttribute('aria-hidden','true');stage.style.pointerEvents='none';activeApp='';root.dataset.iosState='home';}
-    else{stage.removeAttribute('aria-hidden');root.dataset.iosState='app';}
-  };
-  const appMotion=makeSpring(0,renderApp,{dampingRatio:.86,stiffness:430});
-
-  const renderCC=(p)=>{
-    const q=p*p*(3-2*p);
-    root.style.setProperty('--ios-cc',p.toFixed(4));
-    cc.style.transform=`translate3d(0,${(-101*(1-p)).toFixed(3)}%,0)`;
-    cc.style.opacity=clamp(p*1.45).toFixed(4); cc.style.pointerEvents=p>.04?'auto':'none'; cc.setAttribute('aria-hidden',String(p<.02));
-    if(ccContent){ccContent.style.transform=`translate3d(0,${mix(-18,0,q).toFixed(2)}px,0) scale(${mix(.965,1,q).toFixed(4)})`;ccContent.style.opacity=clamp((p-.06)/.78).toFixed(4);}
-    if(ccChrome){ccChrome.style.transform=`translate3d(0,${mix(-10,0,q).toFixed(2)}px,0)`;ccChrome.style.opacity=clamp((p-.02)/.55).toFixed(4);}
-    if(ccRail){ccRail.style.transform=`translate3d(${mix(8,0,q).toFixed(2)}px,-50%,0)`;ccRail.style.opacity=clamp((p-.18)/.64).toFixed(4);}
-    cc.classList.toggle('is-settled',p>.985);
-    if(p<.015)setGlassGroupActive(ccSystemGlass,false); dim.style.opacity=(.27*p).toFixed(3);
-  };
-  const ccMotion=makeSpring(0,renderCC,{dampingRatio:.84,stiffness:315});
-  const renderNC=(p)=>{ notifications.style.transform=`translate3d(0,${(-101*(1-p)).toFixed(3)}%,0)`; notifications.style.opacity=clamp(p*1.45).toFixed(4); notifications.style.pointerEvents=p>.04?'auto':'none'; notifications.setAttribute('aria-hidden',String(p<.02)); if(p<.015)setGlassGroupActive(notificationSystemGlass,false); dim.style.opacity=(Math.max(ccMotion.value,p)*.27).toFixed(3); };
-  const ncMotion=makeSpring(0,renderNC,{dampingRatio:.86,stiffness:325});
-  const renderSpot=(p)=>{ spotlight.style.opacity=p.toFixed(4); spotlight.style.transform=`translate3d(0,${mix(28,0,p).toFixed(2)}px,0) scale(${mix(.97,1,p).toFixed(4)})`; spotlight.style.pointerEvents=p>.04?'auto':'none'; spotlight.setAttribute('aria-hidden',String(p<.02)); if(p<.015)setGlassGroupActive(spotlightSystemGlass,false); dim.style.opacity=(Math.max(ccMotion.value,ncMotion.value,p*.75)*.34).toFixed(3); };
-  const spotMotion=makeSpring(0,renderSpot,{dampingRatio:.92,stiffness:460});
-  const renderPage=(p)=>{page=clamp(p);homePages.style.transform=`translate3d(${(-50*page).toFixed(3)}%,0,0)`;pageDots.forEach((dot,i)=>dot.classList.toggle('is-active',i===Math.round(page)));};
-  const pageMotion=makeSpring(0,renderPage,{dampingRatio:.9,stiffness:420});
-
-  const closeOverlays=()=>{ccMotion.to(0);ncMotion.to(0);spotMotion.to(0);};
-  const openApp=(kind, trigger)=>{
-    if(!unlocked){ unlock.snap(1); }
-    closeOverlays();
-    const app=root.querySelector(`[data-ios-app="${kind}"]`); if(!app){showToast(root,`${kind} · 演示`);return;}
-    root.querySelectorAll('[data-ios-app]').forEach(el=>{const active=el===app;el.classList.toggle('is-active',active);if(!active)setActiveAppGlass(el,false);});
-    setActiveAppGlass(app,true);
-    updateSimMetrics(); sourceRect=trigger?.getBoundingClientRect?.() || sourceRect; activeApp=kind;
-    appMotion.interrupt(); appMotion.to(1);
-  };
-
-  let longPressTimer=0, contextTarget=null;
-  const closeContextMenu=()=>{if(!contextMenu)return;contextMenu.classList.remove('is-open');contextMenu.setAttribute('aria-hidden','true');suspendLiquidGlassElement(contextGlass);contextTarget=null;};
-  const openContextMenu=(button)=>{
-    if(!contextMenu||!button)return;
-    contextTarget=button;
-    const kind=button.dataset.iosAppOpen,label=button.dataset.iosAppLabel||apps.find(([k])=>k===kind)?.[1]||dockApps.find(([k])=>k===kind)?.[1]||kind;
-    contextMenu.querySelector('[data-ios-context-title]').textContent=label;
-    const iconHost=contextMenu.querySelector('[data-ios-context-icon]'); if(iconHost)iconHost.innerHTML=appGlyph(kind);
-    const rect=button.getBoundingClientRect(),rootRect=root.getBoundingClientRect();
-    contextMenu.style.setProperty('--context-x',`${clamp((rect.left+rect.width/2-rootRect.left)/simWidth,0.14,.86)*100}%`);
-    contextMenu.style.setProperty('--context-y',`${clamp((rect.top-rootRect.top)/simHeight,.12,.66)*100}%`);
-    contextMenu.classList.add('is-open');contextMenu.setAttribute('aria-hidden','false');activateLiquidGlassElement(contextGlass);
-    root._iosLongPressUntil=performance.now()+520;
-  };
-  root.querySelectorAll('.ios27-app-icon-button').forEach((button)=>{
-    button.addEventListener('pointerdown',(e)=>{if(e.pointerType==='mouse'&&e.button!==0)return;clearTimeout(longPressTimer);longPressTimer=setTimeout(()=>openContextMenu(button),430);});
-    ['pointerup','pointercancel','pointerleave'].forEach((type)=>button.addEventListener(type,()=>clearTimeout(longPressTimer)));
-    button.addEventListener('contextmenu',(e)=>{e.preventDefault();openContextMenu(button);});
-  });
-  contextMenu?.addEventListener('click',(e)=>{
-    const action=e.target.closest('[data-ios-context-action]')?.dataset.iosContextAction;if(!action)return;
-    if(action==='open'&&contextTarget)openApp(contextTarget.dataset.iosAppOpen,contextTarget);
-    else if(action==='edit'){root.classList.add('is-editing-home');showToast(root,'主屏幕编辑模式');}
-    else if(action==='share')showToast(root,'共享菜单 · 已模拟');
-    else if(action==='remove')showToast(root,'演示模式不会真的移除 App');
-    closeContextMenu();
-  });
-
-  root.addEventListener('click',(e)=>{
-    const opener=e.target.closest('[data-ios-app-open]'); if(opener){ if(performance.now()<(root._iosLongPressUntil||0)){e.preventDefault();return;} e.preventDefault(); closeContextMenu(); openApp(opener.dataset.iosAppOpen,opener); return; }
-    const toast=e.target.closest('[data-ios-toast]'); if(toast) showToast(root,toast.dataset.iosToast);
-
-    const shutter=e.target.closest('.ios27-camera-controls button');
-    if(shutter){
-      const camera=shutter.closest('.ios27-camera-view'); camera?.classList.remove('is-flashing');
-      void camera?.offsetWidth; camera?.classList.add('is-flashing');
-      root.querySelector('.ios27-camera-preview')?.classList.add('has-photo');
+  function open(id, from) {
+    if (!APPS[id]) return null;
+    closeSpot();
+    const fresh = !running.get(id)?.el.classList.contains('is-shown');
+    const layer = layerFor(id);
+    if (state.mode === 'app' && state.app && state.app !== layer) { hideLayer(state.app); }
+    layer.order = performance.now();
+    layer.el.style.zIndex = Math.round(layer.order);
+    if (fresh) {
+      const at = from || iconRect(id);
+      layer.source = at.el || null;
+      layer.x.snap(at.x); layer.y.snap(at.y); layer.w.snap(at.w); layer.h.snap(at.h || at.w); layer.m.snap(0);
+      if (layer.source) layer.source.style.visibility = 'hidden';
     }
-    const getButton=e.target.closest('.ios27-store-list button');
-    if(getButton && !getButton.classList.contains('is-installed')){
-      const label=getButton.querySelector('em'); getButton.classList.add('is-downloading'); if(label)label.textContent='安装中';
-      window.setTimeout(()=>{if(!getButton.isConnected)return;getButton.classList.remove('is-downloading');getButton.classList.add('is-installed');if(label)label.textContent='打开';},650);
+    layer.el.classList.add('is-shown');
+    setMode('app', layer);
+    fullScreen(layer);
+    depth.to(1, SPRING_SHEET);
+    layer.app.shown?.(layer);
+    return layer;
+  }
+  function hideLayer(layer) {
+    layer.el.classList.remove('is-shown');
+    if (layer.source) { layer.source.style.visibility = ''; layer.source = null; }
+  }
+  function goHome(velocity = {}) {
+    const layer = state.app;
+    running.forEach((other) => { if (other !== layer && !other.closing) hideLayer(other); });
+    setMode('home', null);
+    depth.to(0, { stiffness: 190, dampingRatio: 0.9, threshold: 0.0008 });
+    if (!layer) return;
+    document.activeElement?.blur?.();
+    const at = iconRect(layer.id);
+    if (layer.source && layer.source !== at.el) layer.source.style.visibility = '';
+    layer.source = at.el;
+    if (at.el) at.el.style.visibility = 'hidden';
+    layer.closing = true;
+    layer.el.classList.add('is-shown');
+    if (velocity.vx) layer.x.velocity = velocity.vx * 0.7;
+    if (velocity.vy) layer.y.velocity = velocity.vy * 0.7;
+    const s = { stiffness: 175, dampingRatio: 0.83, threshold: 0.2 };
+    layer.x.to(at.x, s);
+    layer.y.to(at.y, { ...s, stiffness: 195 });
+    layer.w.to(at.w, { ...s, dampingRatio: 0.92 });
+    layer.h.to(at.w, { ...s, dampingRatio: 0.92 });
+    layer.m.to(0, { stiffness: 150, dampingRatio: 1, threshold: 0.001 });
+  }
+  function setMode(mode, app) {
+    state.mode = mode;
+    state.app = app;
+    root.dataset.mode = mode;
+    root.classList.toggle('is-ink-light', Boolean(app?.el.querySelector('.ios-now[aria-hidden="false"]')));
+    const light = mode === 'app' && !app.app.dark && root.dataset.appearance === 'light';
+    root.classList.toggle('is-ink-dark', light);
+    veil.classList.toggle('is-on', mode === 'switcher');
+  }
+
+  /* App switcher */
+  const deck = spring(0, layoutDeck);
+  const recents = () => [...running.values()].sort((a, b) => b.order - a.order);
+  const CARD = 0.68;
+  function layoutDeck() {
+    if (state.mode !== 'switcher') return;
+    const step = W * CARD + 16;
+    recents().forEach((layer, i) => { if (!layer.lifted) layer.x.direct(W / 2 - (i - deck.value) * step); });
+  }
+  function switcher(velocity) {
+    const list = recents();
+    if (!list.length) return;
+    const step = W * CARD + 16;
+    const current = state.app;
+    setMode('switcher', current);
+    depth.to(1, SPRING_SHEET);
+    deck.snap(current ? Math.max(0, list.indexOf(current)) : 0);
+    list.forEach((layer, i) => {
+      const x = W / 2 - (i - deck.value) * step;
+      const s = { stiffness: 190, dampingRatio: 0.88, threshold: 0.2 };
+      layer.closing = false;
+      if (!layer.el.classList.contains('is-shown')) { layer.x.snap(x - W * 0.5); layer.y.snap(H * 0.5); layer.w.snap(W * CARD); layer.h.snap(H * CARD); layer.m.snap(1); layer.el.classList.add('is-shown'); }
+      if (layer === current && velocity) layer.y.velocity = velocity.vy || 0;
+      layer.x.to(x, s); layer.y.to(H * 0.5, s); layer.w.to(W * CARD, s); layer.h.to(H * CARD, s); layer.m.to(1, s);
+    });
+  }
+  function deckGesture(event) {
+    const card = event.target.closest('.ios-card');
+    const layer = card && running.get(card.dataset.app);
+    const start = deck.value;
+    const y0 = layer?.y.value;
+    let axis = '';
+    deck.interrupt();
+    track(event, {
+      begin: (dx, dy) => { axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (axis === 'y' && !layer) return false; if (axis === 'y') layer.lifted = true; return true; },
+      move: (dx, dy) => {
+        const max = running.size - 1;
+        if (axis === 'x') { const raw = start + dx / (W * CARD + 16); deck.direct(raw < 0 ? raw * 0.35 : raw > max ? max + (raw - max) * 0.35 : raw); } else layer.y.direct(y0 + (dy > 0 ? dy * 0.25 : dy));
+      },
+      end: ({ dy, vx, vy, moved }) => {
+        if (!moved) { if (layer) { state.app = layer; layer.order = performance.now(); layer.el.style.zIndex = Math.round(layer.order); recents().forEach((l) => { if (l !== layer) l.x.to(l.x.value + (l.x.value < layer.x.value ? -W : W) * 0.6, SPRING_APP); }); setMode('app', layer); fullScreen(layer); setTimeout(() => { if (state.app === layer && state.mode === 'app') recents().forEach((l) => l !== layer && hideLayer(l)); }, 420); } else goHome(); return; }
+        if (axis === 'x') { deck.velocity = vx / (W * CARD + 16); deck.to(clamp(Math.round(deck.value + (vx / W) * 0.32), 0, running.size - 1), { stiffness: 170, dampingRatio: 0.95, threshold: 0.0008 }); return; }
+        if (dy < -H * 0.2 || vy < -700) {
+          layer.y.velocity = vy;
+          layer.y.to(-H * 0.6, { stiffness: 160, dampingRatio: 1, threshold: 1 });
+          if (state.app === layer) state.app = null;
+          setTimeout(() => {
+            discard(layer);
+            if (state.mode !== 'switcher') return;
+            if (!running.size) { goHome(); return; }
+            const list = recents();
+            const to = clamp(Math.round(deck.value), 0, list.length - 1);
+            deck.value = to; deck.target = to;
+            list.forEach((l, i) => l.x.to(W / 2 - (i - to) * (W * CARD + 16), SPRING_APP));
+          }, 190);
+        } else { layer.lifted = false; layer.y.velocity = vy; layer.y.to(H * 0.5, SPRING_APP); }
+      },
+    });
+  }
+
+  /* Bottom edge: home, switcher, neighbouring app */
+  function homeGesture(event) {
+    if (spotSpring.target) { track(event, { end: ({ dy }) => { if (dy < -10) closeSpot(); } }); return; }
+    if (ccSpring.target) { track(event, { end: ({ dy }) => { if (dy < -10) setCC(0); } }); return; }
+    if (state.mode === 'home') { track(event, { end: ({ dy }) => { if (dy < -24) { if (state.page) goPage(0); else if (running.size) switcher(); } } }); return; }
+    const layer = state.app;
+    if (!layer) return;
+    let axis = '';
+    let peek = null;
+    track(event, {
+      slop: 5,
+      begin: (dx, dy) => {
+        axis = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'x' : 'y';
+        if (axis === 'x') {
+          const list = recents();
+          peek = { older: list[1], width: W + 14 };
+          if (peek.older) { const o = peek.older; o.x.snap(W / 2 - peek.width); o.y.snap(H / 2); o.w.snap(W); o.h.snap(H); o.m.snap(1); o.el.classList.add('is-shown'); }
+        }
+        return true;
+      },
+      move: (dx, dy) => {
+        if (axis === 'x') { const x = peek.older && dx > 0 ? dx : dx * 0.3; layer.x.direct(W / 2 + x); peek.older?.x.direct(W / 2 + x - peek.width); return; }
+        /* The lower edge stays under the finger while the card shrinks. */
+        const up = Math.min(dy, 0);
+        const p = clamp(-up / (H * 0.7));
+        const w = W * Math.max(0.3, 1 + (1.2 * up) / H);
+        layer.w.direct(w);
+        layer.h.direct(H * (w / W));
+        layer.x.direct(W / 2 + dx * 0.85);
+        layer.y.direct(H / 2 + up * 0.32);
+        depth.direct(1 - p * 0.5);
+      },
+      end: ({ dx, dy, vx, vy, moved }) => {
+        if (!moved) return;
+        if (axis === 'x') {
+          if (peek.older && (dx > W * 0.3 || vx > 500)) {
+            const older = peek.older;
+            layer.x.velocity = vx; older.x.velocity = vx;
+            layer.x.to(W / 2 + peek.width, SPRING_APP);
+            older.x.to(W / 2, SPRING_APP);
+            setMode('app', older);
+            setTimeout(() => { if (state.app === older) hideLayer(layer); older.order = performance.now(); older.el.style.zIndex = Math.round(older.order); }, 420);
+          } else { fullScreen(layer, { vx }); if (peek.older) { peek.older.x.to(W / 2 - peek.width, SPRING_APP); setTimeout(() => state.app === layer && hideLayer(peek.older), 400); } }
+          return;
+        }
+        if (vy < -520 || (dy < -H * 0.12 && vy < -160)) goHome({ vx, vy });
+        else if (dy < -H * 0.12) switcher({ vy });
+        else { fullScreen(layer, { vx, vy }); depth.to(1, SPRING_SHEET); }
+      },
+    });
+  }
+
+  /* Cover sheet: lock screen and Notification Center are the same thing ---- */
+  function renderCover() {
+    const c = clamp(coverSpring.value, 0, 1.02);
+    cover.style.transform = `translate3d(0,${(-(1 - c) * 100).toFixed(3)}%,0)`;
+    cover.style.visibility = c < 0.002 ? 'hidden' : 'visible';
+    cover.classList.toggle('is-moving', c < 0.998);
+    root.classList.toggle('is-covered', c > 0.55);
+    renderHome();
+  }
+  function setCover(on, velocity = 0) {
+    coverSpring.velocity = velocity;
+    coverSpring.to(on ? 1 : 0, SPRING_SHEET);
+    if (!on) state.locked = false;
+  }
+  function coverGesture(event, opening) {
+    if (opening) $('.ios-lock__actions span').textContent = '向上轻扫以关闭';
+    const start = opening ? 0 : 1;
+    const note = !opening && event.target.closest('[data-note-app]');
+    let axis = 'y';
+    track(event, {
+      begin: (dx, dy) => { axis = note && Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; return true; },
+      move: (dx, dy) => { if (axis === 'x') { note.style.transform = `translateX(${dx < 0 ? dx : dx * 0.2}px)`; note.style.opacity = clamp(1 + dx / (W * 0.9)); return; } coverSpring.direct(clamp(start + dy / H, 0, 1)); },
+      end: ({ dx, dy, vx, vy, moved, event: e }) => {
+        if (axis === 'x' && moved) {
+          if (dx < -W * 0.3 || vx < -600) { const h = note.offsetHeight; animate(note, [{ transform: `translateX(${dx}px)`, height: `${h}px`, marginBottom: '0px' }, { transform: `translateX(${-W * 1.2}px)`, height: `${h}px`, offset: 0.5 }, { transform: `translateX(${-W * 1.2}px)`, height: '0px', marginBottom: '-8px' }], { duration: 380, easing: 'ease-out' }).finished.then(() => note.remove(), () => {}); } else { note.style.transform = ''; note.style.opacity = ''; animate(note, [{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { response: 0.3 }); }
+          return;
+        }
+        if (!moved) { if (note) { setCover(false); open(note.dataset.noteApp, { x: W / 2, y: H * 0.7, w: W * 0.9, h: 76, el: null }); note.remove(); } else if (!e.target.closest('button')) animate(cover, [{ transform: 'none' }, { transform: 'translateY(-22px)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); return; }
+        const show = opening ? dy > H * 0.3 || vy > 500 : !(dy < -H * 0.22 || vy < -450);
+        setCover(show, vy / H);
+      },
+    });
+  }
+
+  /* Control Center -------------------------------------------------------- */
+  const ccSpring = spring(0, renderCC);
+  function renderCC() {
+    const v = clamp(ccSpring.value, 0, 1.15);
+    cc.style.opacity = clamp(v * 1.2).toFixed(3);
+    cc.style.visibility = v < 0.004 ? 'hidden' : 'visible';
+    const body = cc.firstElementChild;
+    if (body) body.style.transform = `translate3d(0,${((1 - v) * -46).toFixed(2)}px,0) scale(${(0.92 + 0.08 * v).toFixed(4)})`;
+    root.classList.toggle('is-control', v > 0.5);
+  }
+  const round = (id, icon, label) => `<button type="button" class="ios-cc__round${toggles[id] ? ' is-on' : ''}" data-cc-toggle="${id}" aria-label="${label}">${symbol(icon, 22)}</button>`;
+  function buildCC() {
+    if (cc.firstElementChild) return;
+    cc.innerHTML = `<div class="ios-cc__body"><header><button type="button" data-cc-exit aria-label="退出模拟器">${symbol('power', 22)}</button></header>
+      <div class="ios-cc__grid">
+        <section class="ios-cc__net">${round('airplane', 'airplane', '飞行模式')}${round('cellular', 'cellular', '蜂窝数据')}${round('wifi', 'wifi', '无线局域网')}${round('bluetooth', 'bluetooth', '蓝牙')}</section>
+        <section class="ios-cc__music" data-cc-music></section>
+        ${round('rotation', 'rotation', '竖排方向锁定')}
+        <button type="button" class="ios-cc__round" data-cc-dark aria-label="深色模式">${symbol('appearance', 24)}</button>
+        <div class="ios-cc__fader" data-fader="brightness" role="slider" aria-label="亮度" tabindex="0"><i></i>${symbol('sun', 26)}</div>
+        <div class="ios-cc__fader" data-fader="volume" role="slider" aria-label="音量" tabindex="0"><i></i>${symbol('speaker', 26)}</div>
+        <button type="button" class="ios-cc__focus${toggles.focus ? ' is-on' : ''}" data-cc-toggle="focus"><i>${symbol('moon', 20)}</i><b>专注模式</b></button>
+        ${round('torch', 'torch', '手电筒')}
+        ${['clock', 'calculator', 'camera'].map((id) => `<button type="button" class="ios-cc__round" data-cc-app="${id}" aria-label="${LABELS[id]}">${symbol(id === 'clock' ? 'timer' : id, 24)}</button>`).join('')}
+      </div></div>`;
+    player.subscribe((s) => {
+      const host = $('[data-cc-music]');
+      if (!host) return;
+      host.innerHTML = `<img src="${picture(s.track.art)}" alt="" /><b>${s.track.title}</b><small>${s.track.artist}</small><span><button type="button" data-music="previous" aria-label="上一首">${symbol('previous', 16)}</button><button type="button" data-music="toggle" aria-label="播放或暂停">${symbol(s.playing ? 'pause' : 'play', 24)}</button><button type="button" data-music="next" aria-label="下一首">${symbol('next', 16)}</button></span>`;
+    });
+    paintFaders();
+  }
+  function paintFaders() {
+    const values = { brightness: state.brightness, volume: player.state.volume };
+    $$('[data-fader]').forEach((el) => { const v = values[el.dataset.fader]; el.firstElementChild.style.transform = `translateY(${((1 - v) * 100).toFixed(1)}%)`; el.setAttribute('aria-valuenow', Math.round(v * 100)); });
+    $('[data-dimmer]').style.opacity = ((1 - state.brightness) * 0.75).toFixed(3);
+  }
+  function fader(event, el) {
+    const key = el.dataset.fader;
+    const start = key === 'brightness' ? state.brightness : player.state.volume;
+    track(event, {
+      slop: 2,
+      move: (dx, dy) => {
+        const raw = start - dy / el.offsetHeight;
+        const v = clamp(raw);
+        const over = clamp((raw - v) * 0.6, -0.16, 0.16);
+        el.style.transform = over ? `scale(${1 - Math.abs(over) * 0.35},${1 + Math.abs(over)})` : '';
+        el.style.transformOrigin = over > 0 ? '50% 100%' : '50% 0';
+        if (key === 'brightness') state.brightness = v; else player.setVolume(v);
+        paintFaders();
+      },
+      end: () => { if (el.style.transform) { animate(el, [{ transform: el.style.transform }, { transform: 'none' }], { response: 0.34, damping: 0.6 }); el.style.transform = ''; } },
+    });
+  }
+  function setCC(on, velocity = 0) {
+    buildCC();
+    cc.setAttribute('aria-hidden', String(!on));
+    ccSpring.velocity = velocity;
+    ccSpring.to(on ? 1 : 0, { stiffness: 240, dampingRatio: on ? 0.82 : 1, threshold: 0.001 });
+  }
+  function ccGesture(event) {
+    buildCC();
+    const start = ccSpring.value;
+    track(event, {
+      begin: (dx, dy) => (start < 0.5 ? dy > 0 : true),
+      move: (dx, dy) => { const raw = start + dy / 260; ccSpring.direct(raw > 1 ? 1 + (raw - 1) * 0.12 : Math.max(raw, 0)); },
+      end: ({ dy, vy, moved, event: e }) => {
+        if (!moved) { if (start > 0.5 && !e.target.closest('.ios-cc__body button,.ios-cc__grid section,[data-fader]')) setCC(0); else if (start <= 0.5) setCC(1); return; }
+        setCC(start < 0.5 ? dy > 90 || vy > 350 : !(dy < -60 || vy < -350), vy / 260);
+      },
+    });
+  }
+
+  /* Spotlight ------------------------------------------------------------- */
+  const spotSpring = spring(0, renderSpot);
+  const spotInput = $('input', spot);
+  function renderSpot() {
+    const v = clamp(spotSpring.value, 0, 1.1);
+    spot.style.opacity = clamp(v * 1.3).toFixed(3);
+    spot.style.visibility = v < 0.004 ? 'hidden' : 'visible';
+    $('[data-spot-list]').style.transform = `translate3d(0,${((v - 1) * 60).toFixed(2)}px,0)`;
+    $('label', spot).style.transform = `translate3d(0,${((1 - v) * 50).toFixed(2)}px,0)`;
+    if (state.mode === 'home') depth.direct(clamp(v) * 0.75);
+  }
+  function setSpot(on, velocity = 0) {
+    if (on) { spotInput.value = ''; paintSpot(); }
+    spot.setAttribute('aria-hidden', String(!on));
+    spotSpring.velocity = velocity;
+    spotSpring.to(on ? 1 : 0, { stiffness: 230, dampingRatio: 0.94, threshold: 0.001 });
+    if (on) spotInput.focus({ preventScroll: true }); else spotInput.blur();
+  }
+  function closeSpot() { if (spotSpring.target) setSpot(false); }
+  function paintSpot() {
+    const q = spotInput.value.trim().toLowerCase();
+    const list = $('[data-spot-list]');
+    if (!q) { list.innerHTML = `<h4>建议</h4><div class="ios-spot__apps">${['photos', 'music', 'messages', 'settings', 'weather', 'notes', 'camera', 'calculator'].map((id) => launcher(id)).join('')}</div>`; return; }
+    const sum = calculate(q);
+    const appsHit = Object.keys(LABELS).filter((id) => `${id} ${LABELS[id]}`.toLowerCase().includes(q)).slice(0, 4);
+    const photosHit = photos.filter((p) => `${p.title}${p.place}`.toLowerCase().includes(q)).slice(0, 4);
+    list.innerHTML = (sum !== null && /[+\-*/×÷%]/.test(q) ? `<button class="ios-spot__sum" type="button" data-launch="calculator">${escapeHtml(q)} = <b>${sum}</b></button>` : '')
+      + (appsHit.length ? `<h4>App</h4><div class="ios-spot__apps">${appsHit.map((id) => launcher(id)).join('')}</div>` : '')
+      + (photosHit.length ? `<h4>照片</h4><div class="ios-spot__photos">${photosHit.map((p) => `<button type="button" data-launch="photos" aria-label="${p.title}"><img src="${picture(p.id)}" alt="" /></button>`).join('')}</div>` : '')
+      || '<p>没有结果</p>';
+  }
+  spotInput.addEventListener('input', paintSpot);
+  spotInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') $('[data-launch]', spot)?.click(); if (event.key === 'Escape') closeSpot(); });
+
+  /* Home gestures: pages, Spotlight pull, long-press menu ------------------ */
+  function homeScreenGesture(event) {
+    const icon = event.target.closest('[data-launch]');
+    let axis = '';
+    let hold = 0;
+    const start = pageSpring.value;
+    if (icon && !icon.dataset.as) {
+      icon.classList.add('is-pressed');
+      hold = setTimeout(() => { hold = -1; icon.classList.remove('is-pressed'); contextMenu(icon); }, 460);
     }
-    const phoneFilter=e.target.closest('.ios27-phone-filter button');
-    if(phoneFilter)phoneFilter.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('is-active',b===phoneFilter));
-    const mapShortcut=e.target.closest('.ios27-map-shortcuts button');
-    if(mapShortcut)showToast(root,`${mapShortcut.textContent.trim()} · 已选择`);
+    const release = () => { if (hold > 0) clearTimeout(hold); icon?.classList.remove('is-pressed'); };
+    track(event, {
+      begin: (dx, dy) => { release(); if (hold < 0) return false; axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (axis === 'y' && dy < 0) return false; if (axis === 'x') pageSpring.interrupt(); else { spotInput.value = ''; paintSpot(); } return true; },
+      move: (dx, dy) => { if (axis === 'x') { const raw = start - dx / W; pageSpring.direct(raw < 0 ? raw * 0.35 : raw > 1 ? 1 + (raw - 1) * 0.35 : raw); } else spotSpring.direct(clamp(dy / 190, 0, 1.06)); },
+      end: ({ dx, dy, vx, vy, moved }) => {
+        release();
+        if (!moved) return;
+        if (axis === 'x') goPage(vx < -300 ? Math.floor(start) + 1 : vx > 300 ? Math.ceil(start) - 1 : Math.round(start - dx / W), -vx / W);
+        else setSpot(dy > 80 || vy > 400, vy / 190);
+      },
+    });
+  }
+  const QUICK = {
+    camera: [['拍照', 'camera'], ['查看相簿', 'photos']], messages: [['新信息', 'messages']], notes: [['新建备忘录', 'notes']], music: [['播放夜航星', () => player.play(0)], ['下一首', () => player.next()]],
+    settings: [['切换深浅色', () => appearance(root.dataset.appearance === 'dark' ? 'light' : 'dark')], ['退出模拟器', () => leave()]], clock: [['秒表', 'clock']],
+  };
+  function contextMenu(icon) {
+    const id = icon.dataset.launch;
+    const host = $('[data-menu-layer]');
+    const base = root.getBoundingClientRect();
+    const r = $('.os-icon', icon).getBoundingClientRect();
+    const items = [...(QUICK[id] || []), ['打开', id]];
+    const up = r.top - base.top > H * 0.55;
+    const left = clamp(r.left - base.left, 16, W - 246);
+    navigator.vibrate?.(8);
+    host.innerHTML = `<div class="ios-menu-bg"></div><img src="${appIconUrl(id)}" alt="" style="left:${r.left - base.left}px;top:${r.top - base.top}px;width:${r.width}px" /><div class="ios-menu" style="left:${left}px;${up ? `bottom:${H - (r.top - base.top) + 12}px` : `top:${r.bottom - base.top + 12}px`};transform-origin:${r.left - base.left + r.width / 2 - left}px ${up ? '100%' : '0'}">${items.map(([label], i) => `<button type="button" data-quick="${i}">${label}</button>`).join('')}</div>`;
+    animate($('.ios-menu', host), [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'none', opacity: 1 }], { response: 0.36, damping: 0.76 });
+    animate($('img', host), [{ transform: 'none' }, { transform: 'scale(1.1)' }], { response: 0.3, damping: 0.7, fill: 'forwards' });
+    animate($('.ios-menu-bg', host), [{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease' });
+    host.onclick = (event) => {
+      const pick = items[event.target.closest('[data-quick]')?.dataset.quick];
+      animate(host, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease' }).finished.then(() => { host.innerHTML = ''; }, () => {});
+      if (pick) { if (typeof pick[1] === 'function') pick[1](); else open(pick[1]); }
+    };
+  }
+
+  /* Dynamic Island -------------------------------------------------------- */
+  let islandOpen = false;
+  function renderIsland(s = player.state) {
+    const live = s.playing || (islandOpen && s.position > 0);
+    if (!live) islandOpen = false;
+    const next = !live ? 'idle' : islandOpen ? 'open' : 'live';
+    if (island.dataset.size !== next || island.dataset.track !== String(s.index) || island.dataset.on !== String(s.playing)) {
+      island.dataset.size = next;
+      island.dataset.track = s.index;
+      island.dataset.on = s.playing;
+      const bars = '<span class="ios-bars"><u></u><u></u><u></u><u></u></span>';
+      island.innerHTML = next === 'idle' ? '' : next === 'live' ? `<img src="${picture(s.track.art)}" alt="" />${bars}`
+        : `<span class="ios-island__head"><img src="${picture(s.track.art)}" alt="" /><span><b>${s.track.title}</b><small>${s.track.artist}</small></span>${bars}</span><span class="ios-island__time"><small data-at>${timeText(s.position)}</small><i><u style="transform:scaleX(${s.position / s.track.length})"></u></i><small>-${timeText(s.track.length - s.position)}</small></span><span class="ios-island__keys"><em data-music="previous">${symbol('previous', 20)}</em><em data-music="toggle">${symbol(s.playing ? 'pause' : 'play', 28)}</em><em data-music="next">${symbol('next', 20)}</em></span>`;
+    }
+  }
+  player.subscribe(renderIsland);
+  island.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const act = event.target.closest('[data-music]')?.dataset.music;
+    if (act) { player[act](); return; }
+    if (!player.state.playing && !islandOpen) return;
+    if (islandOpen) { islandOpen = false; renderIsland(); if (coverSpring.target) setCover(false); open('music', { x: W / 2, y: 28, w: 122, h: 36, el: null }); } else { islandOpen = true; renderIsland(); }
   });
 
-  // Lock screen: direct manipulation. New pointer input snaps the spring at its
-  // current value, so an in-flight settle animation is immediately interruptible.
-  let homeGestureStart = 0;
-  bindDirectGesture(root.querySelector('[data-ios-home-gesture]'),{
-    onStart(){
-      if(!unlocked){homeGestureStart=unlock.value;unlock.interrupt();}
-      else if(activeApp){homeGestureStart=appMotion.value;appMotion.interrupt();}
+  /* Appearance */
+  function appearance(mode) {
+    root.dataset.appearance = mode;
+    $('[data-cc-dark]')?.classList.toggle('is-on', mode === 'dark');
+    if (state.mode === 'app') setMode('app', state.app);
+  }
+  function wallpaper(index) {
+    $$('.ios-wall').forEach((el) => { $('.is-light', el).src = picture(WALLS[index][0]); $('.is-dark', el).src = picture(WALLS[index][1]); });
+    state.wall = index;
+  }
+  function leave() { location.hash = '#/settings'; }
+
+  /* Navigation stacks inside apps ----------------------------------------- */
+  function navStack(layer, first) {
+    const host = $('[data-nav]', layer.el);
+    const stack = [];
+    const pageHtml = ({ title, back, body, action = '', large = false, tone = '' }) => `<div class="ios-nav__page ${tone}"><header class="ios-bar">${back ? `<button type="button" class="ios-round" data-back aria-label="返回">${symbol('back', 19)}</button>` : '<span></span>'}<b class="${large ? 'is-hidden' : ''}">${title}</b>${action || '<span></span>'}</header><div class="ios-scroll">${large ? `<h1>${title}</h1>` : ''}${body}</div></div>`;
+    const place = (page, x, under) => { page.style.transform = x ? `translate3d(${x}%,0,0)` : ''; if (under) under.style.transform = x < 100 ? `translate3d(${(x - 100) * 0.28}%,0,0)` : ''; };
+    const slide = (page, under, from, to) => { place(page, to, null); if (under) under.style.transform = ''; const o = { response: 0.42, damping: 1 }; const run = animate(page, [{ transform: `translate3d(${from}%,0,0)` }, { transform: `translate3d(${to}%,0,0)` }], o); if (under) animate(under, [{ transform: `translate3d(${(from - 100) * 0.28}%,0,0)` }, { transform: `translate3d(${(to - 100) * 0.28}%,0,0)` }], o); return run; };
+    const nav = {
+      push(page, still = false) {
+        const under = stack[stack.length - 1]?.el;
+        host.insertAdjacentHTML('beforeend', pageHtml({ ...page, back: stack.length > 0 }));
+        const el = host.lastElementChild;
+        stack.push({ el, page });
+        mount(el);
+        page.bind?.(el, nav);
+        const scroller = $('.ios-scroll', el);
+        const title = $('.ios-bar b', el);
+        if (page.large) scroller.addEventListener('scroll', () => title.classList.toggle('is-hidden', scroller.scrollTop < 44), { passive: true });
+        if (under && !still) slide(el, under, 100, 0).finished.then(() => { under.style.display = 'none'; }, () => {});
+        return el;
+      },
+      pop(from = 0) {
+        if (stack.length < 2) return;
+        const { el, page } = stack.pop();
+        const under = stack[stack.length - 1];
+        under.el.style.display = '';
+        document.activeElement?.blur?.();
+        page.leave?.();
+        under.page.returned?.(under.el);
+        slide(el, under.el, from, 100).finished.then(() => { destroyLiquidGlassWithin(el); el.remove(); }, () => {});
+      },
+      edge(event) {
+        if (stack.length < 2) return false;
+        const el = stack[stack.length - 1].el;
+        const under = stack[stack.length - 2].el;
+        track(event, {
+          begin: (dx, dy) => { if (dx < Math.abs(dy)) return false; under.style.display = ''; return true; },
+          move: (dx) => place(el, clamp((dx / W) * 100, 0, 100) || 0.01, under),
+          end: ({ dx, vx, moved }) => { if (!moved) return; const at = clamp((dx / W) * 100, 0, 100); if (dx > W * 0.4 || vx > 420) nav.pop(at); else { slide(el, under, at, 0).finished.then(() => { under.style.display = 'none'; }, () => {}); } },
+        });
+        return true;
+      },
+      get depth() { return stack.length; },
+    };
+    host.addEventListener('click', (event) => { if (event.target.closest('[data-back]')) nav.pop(); });
+    layer.nav = nav;
+    nav.push(first, true);
+    return nav;
+  }
+  const NAV = '<div class="ios-nav" data-nav></div>';
+  const cell = (label, { icon, color, value = '', attrs = '', control = '', chevron = true, danger = false } = {}) => `<${control ? 'div' : 'button type="button"'} class="ios-cell${danger ? ' is-danger' : ''}" ${attrs}>${icon ? `<i style="--c:${color}">${symbol(icon, 16)}</i>` : ''}<span>${label}</span>${value ? `<em>${value}</em>` : ''}${control || (chevron ? symbol('chevron', 13) : '')}</${control ? 'div' : 'button'}>`;
+  const list = (...cells) => `<section class="ios-list">${cells.join('')}</section>`;
+
+  /* Apps ------------------------------------------------------------------ */
+  const APPS = {
+    settings: {
+      view: () => NAV,
+      bind(layer, el) {
+        const nav = navStack(layer, {
+          title: '设置', large: true,
+          body: `<button type="button" class="ios-me" data-go="about"><i>V</i><span><b>viudira</b><small>ViudiraTech 账户、设备与关于</small></span>${symbol('chevron', 13)}</button>
+            ${list(cell('飞行模式', { icon: 'airplane', color: '#ff9500', control: iosToggle({ checked: toggles.airplane, ariaLabel: '飞行模式', setting: 'airplane' }) }), cell('无线局域网', { icon: 'wifi', color: '#0a84ff', value: 'Viudira 5G', attrs: 'data-go="wifi"' }), cell('蓝牙', { icon: 'bluetooth', color: '#0a84ff', value: '打开', attrs: 'data-go="bluetooth"' }))}
+            ${list(cell('显示与亮度', { icon: 'sun', color: '#0a84ff', attrs: 'data-go="display"' }), cell('墙纸', { icon: 'photo', color: '#32ade6', attrs: 'data-go="wall"' }), cell('Liquid Glass', { icon: 'glass', color: '#5e5ce6', attrs: 'data-go="glass"' }), cell('辅助功能', { icon: 'person', color: '#0a84ff', attrs: 'data-go="access"' }))}
+            ${list(cell('退出模拟器', { icon: 'power', color: '#ff3b30', attrs: 'data-exit', chevron: false }))}`,
+        });
+        const looks = () => `<section class="ios-list ios-looks">${[['light', '浅色'], ['dark', '深色']].map(([id, label]) => `<button type="button" data-look="${id}" class="${root.dataset.appearance === id ? 'is-on' : ''}"><img src="${picture(id === 'dark' ? 'ios-dark' : 'ios-light')}" alt="" /><span>${label}</span><i></i></button>`).join('')}</section>`;
+        const subpages = {
+          about: () => ({ title: '关于本机', body: list(cell('名称', { value: 'Viudira iPhone', chevron: false }), cell('系统', { value: 'iOS 27（模拟）', chevron: false }), cell('屏幕', { value: `${W} × ${H}`, chevron: false }), cell('照片', { value: String(photos.length + captured.length), chevron: false })) + '<p class="ios-foot">界面由 ViudiraTech 手工重绘，与 Apple Inc. 没有关联。</p>' }),
+          wifi: () => ({ title: '无线局域网', body: list(cell('无线局域网', { control: iosToggle({ checked: toggles.wifi, ariaLabel: '无线局域网', setting: 'wifi' }) })) + '<h3 class="ios-head">我的网络</h3>' + list(cell('Viudira 5G', { value: '已连接', chevron: false }), cell('Lab', { chevron: false })) }),
+          bluetooth: () => ({ title: '蓝牙', body: list(cell('蓝牙', { control: iosToggle({ checked: toggles.bluetooth, ariaLabel: '蓝牙', setting: 'bluetooth' }) })) + '<h3 class="ios-head">我的设备</h3>' + list(cell('Viudira Mac', { value: '已连接', chevron: false })) }),
+          display: () => ({ title: '显示与亮度', body: `<h3 class="ios-head">外观</h3>${looks()}<h3 class="ios-head">亮度</h3><section class="ios-list ios-slide">${symbol('sun', 16)}${iosSlider({ value: Math.round(state.brightness * 100), ariaLabel: '亮度', setting: 'brightness' })}${symbol('sun', 23)}</section>` }),
+          wall: () => ({ title: '墙纸', body: `<div class="ios-walls">${WALLS.map(([light, dark, label], i) => `<button type="button" data-wall-pick="${i}" class="${(state.wall || 0) === i ? 'is-on' : ''}"><img src="${picture(root.dataset.appearance === 'dark' ? dark : light)}" alt="" /><span>${label}</span></button>`).join('')}</div>` }),
+          glass: () => ({ title: 'Liquid Glass', body: `<section class="ios-list ios-slide"><small>通透</small>${iosSlider({ value: state.glass ?? 45, ariaLabel: 'Liquid Glass 透明度', setting: 'glass' })}<small>着色</small></section><p class="ios-foot">通知、菜单与播放条会随之变化。</p>` }),
+          access: () => ({ title: '辅助功能', body: list(cell('减弱动态效果', { control: iosToggle({ checked: reducedMotion(), ariaLabel: '减弱动态效果', setting: 'motion' }) }), cell('降低透明度', { control: iosToggle({ checked: root.classList.contains('is-opaque'), ariaLabel: '降低透明度', setting: 'opaque' }) })) }),
+        };
+        el.addEventListener('click', (event) => {
+          const page = event.target.closest('[data-go]')?.dataset.go;
+          if (page) nav.push(subpages[page]());
+          if (event.target.closest('[data-exit]')) leave();
+          const look = event.target.closest('[data-look]')?.dataset.look;
+          if (look) { appearance(look); $$('[data-look]', el).forEach((b) => b.classList.toggle('is-on', b.dataset.look === look)); }
+          const wall = event.target.closest('[data-wall-pick]')?.dataset.wallPick;
+          if (wall) { wallpaper(Number(wall)); $$('[data-wall-pick]', el).forEach((b) => b.classList.toggle('is-on', b.dataset.wallPick === wall)); }
+        });
+        el.addEventListener('liquidslider:input', (event) => {
+          const key = event.target.closest('[data-setting-slider]')?.dataset.settingSlider;
+          const v = Number(event.detail?.value) / 100;
+          if (key === 'brightness') { state.brightness = v; paintFaders(); }
+          if (key === 'glass') { state.glass = v * 100; root.style.setProperty('--os-glass-a', lerp(0.3, 0.92, v).toFixed(3)); root.style.setProperty('--os-glass-blur', `${lerp(10, 38, v).toFixed(0)}px`); }
+        });
+        el.addEventListener('liquidtoggle:change', (event) => {
+          const key = event.target.closest('[data-setting-toggle]')?.dataset.settingToggle;
+          const on = Boolean(event.detail?.checked);
+          if (key === 'motion') setReducedMotion(on);
+          if (key === 'opaque') root.classList.toggle('is-opaque', on);
+          if (key in toggles) { toggles[key] = on; $(`[data-cc-toggle="${key}"]`)?.classList.toggle('is-on', on); }
+        });
+      },
     },
-    onMove({dy,velocityY}){
-      const h=simHeight;
-      if(!unlocked)unlock.direct(homeGestureStart+(-dy/h)*.92,(-velocityY*1000/h)*.92);
-      else if(activeApp)appMotion.direct(homeGestureStart+(dy/h)*1.22,(velocityY*1000/h)*1.22);
+
+    messages: {
+      view: () => NAV,
+      bind(layer, el) {
+        const rows = () => conversations.map((c) => `<button type="button" class="ios-thread" data-chat="${c.id}"><i style="background:linear-gradient(${c.color})">${c.name[0]}</i><span><b>${c.name}</b><small>${escapeHtml(c.messages[c.messages.length - 1][1])}</small></span><time>${c.time}${symbol('chevron', 11)}</time></button>`).join('');
+        const nav = navStack(layer, { title: '信息', large: true, body: `<div data-rows>${rows()}</div>`, returned: (page) => { $('[data-rows]', page).innerHTML = rows(); } });
+        el.addEventListener('click', (event) => {
+          const c = conversations.find((item) => item.id === event.target.closest('[data-chat]')?.dataset.chat);
+          if (!c) return;
+          const bubble = ([side, text], last) => `<p class="is-${side}${last ? ' has-tail' : ''}">${escapeHtml(text)}</p>`;
+          const page = nav.push({ title: c.name, tone: 'is-chat', body: '<div class="ios-chat" data-log></div>', bind: (host) => { host.insertAdjacentHTML('beforeend', `<form class="ios-compose"><label class="os-glass"><input type="text" placeholder="iMessage 信息" aria-label="输入信息" autocomplete="off" enterkeyhint="send" /><button type="submit" aria-label="发送">${symbol('send', 15)}</button></label></form>`); } });
+          const log = $('[data-log]', page);
+          const scroller = $('.ios-scroll', page);
+          const paint = () => { log.innerHTML = `<time>今天 ${clockText()}</time>${c.messages.map((m, i, all) => bubble(m, all[i + 1]?.[0] !== m[0])).join('')}`; scroller.scrollTop = scroller.scrollHeight; };
+          const push = (side, text) => { c.messages.push([side, text]); if (!log.isConnected) return; paint(); animate(log.lastElementChild, [{ transform: side === 'out' ? 'translateY(44px) scale(.8)' : 'scale(.6)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { response: 0.38, damping: 0.72 }); };
+          $('form', page).addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = $('input', page);
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = '';
+            push('out', text);
+            c.turn = c.turn || 0;
+            setTimeout(() => { log.insertAdjacentHTML('beforeend', '<p class="is-in is-typing"><i></i><i></i><i></i></p>'); scroller.scrollTop = scroller.scrollHeight; }, 650);
+            setTimeout(() => { push('in', c.replies[c.turn % c.replies.length]); c.turn += 1; }, 2000);
+          });
+          paint();
+        });
+      },
     },
-    onEnd({dy,velocityY,cancel}){
-      if(!unlocked){ const target=!cancel && (unlock.value>.38 || dy<-80 || velocityY<-.45) ? 1:0; unlock.to(target); return; }
-      if(activeApp){ const goHome=!cancel && (appMotion.value<.72 || dy<-92 || velocityY<-.55); appMotion.to(goHome?0:1); }
-    }
-  });
 
-  let ccGestureStart=0, ncGestureStart=0;
-  bindDirectGesture(root.querySelector('[data-ios-cc-gesture]'),{
-    onStart(){closeContextMenu();setGlassGroupActive(ccSystemGlass,true);ccGestureStart=ccMotion.value;ccMotion.interrupt(); ncMotion.to(0); spotMotion.to(0); },
-    onMove({dy,velocityY}){const d=Math.max(simHeight*.55,1);ccMotion.direct(ccGestureStart+dy/d,velocityY*1000/d);},
-    onEnd({dy,velocityY,cancel}){ ccMotion.to(!cancel && (ccMotion.value>.4 || dy>75 || velocityY>.5)?1:0); }
-  });
-  bindDirectGesture(root.querySelector('[data-ios-notification-gesture]'),{
-    onStart(){closeContextMenu();setGlassGroupActive(notificationSystemGlass,true);ncGestureStart=ncMotion.value;ncMotion.interrupt(); ccMotion.to(0); spotMotion.to(0); },
-    onMove({dy,velocityY}){const d=Math.max(simHeight*.58,1);ncMotion.direct(ncGestureStart+dy/d,velocityY*1000/d);},
-    onEnd({dy,velocityY,cancel}){ ncMotion.to(!cancel && (ncMotion.value>.4 || dy>75 || velocityY>.5)?1:0); }
-  });
-  // Panels themselves can be pushed back before their spring finishes opening.
-  let ccPanelStart=0,ncPanelStart=0;
-  bindDirectGesture(cc,{onStart(e){if(e.target.closest('button,input,[data-liquid-slider]'))return false;setGlassGroupActive(ccSystemGlass,true);ccPanelStart=ccMotion.value;ccMotion.interrupt();},onMove({dy,velocityY}){const d=Math.max(simHeight*.5,1);ccMotion.direct(ccPanelStart+dy/d,velocityY*1000/d);},onEnd({dy,velocityY}){ccMotion.to(ccMotion.value>.58 && !(dy<-55||velocityY<-.45)?1:0);}});
-  bindDirectGesture(notifications,{onStart(e){if(e.target.closest('button,input'))return false;setGlassGroupActive(notificationSystemGlass,true);ncPanelStart=ncMotion.value;ncMotion.interrupt();},onMove({dy,velocityY}){const d=Math.max(simHeight*.5,1);ncMotion.direct(ncPanelStart+dy/d,velocityY*1000/d);},onEnd({dy,velocityY}){ncMotion.to(ncMotion.value>.58 && !(dy<-55||velocityY<-.45)?1:0);}});
+    notes: {
+      view: () => NAV,
+      bind(layer, el) {
+        const items = noteStore.load();
+        const rows = () => `<section class="ios-list">${items.map((n, i) => `<button type="button" class="ios-note" data-n="${i}"><b>${escapeHtml(n.title || '新备忘录')}</b><small>${n.date}　${escapeHtml((n.body || '无附加文本').split('\n')[0].slice(0, 26))}</small></button>`).join('')}</section>`;
+        const nav = navStack(layer, { title: '备忘录', large: true, action: `<button type="button" class="ios-round" data-new aria-label="新建">${symbol('compose', 19)}</button>`, body: `<div data-rows>${rows()}</div>`, returned: (page) => { $('[data-rows]', page).innerHTML = rows(); } });
+        const edit = (n) => {
+          const page = nav.push({ title: '', tone: 'is-paper', body: `<time>${n.date}</time><textarea aria-label="备忘录正文" spellcheck="false"></textarea>` });
+          const area = $('textarea', page);
+          area.value = n.title || n.body ? `${n.title}\n${n.body}` : '';
+          area.addEventListener('input', () => { const [title, ...rest] = area.value.split('\n'); Object.assign(n, { title, body: rest.join('\n'), date: `今天 ${clockText()}` }); noteStore.save(items); });
+          return area;
+        };
+        el.addEventListener('click', (event) => {
+          const n = event.target.closest('[data-n]')?.dataset.n;
+          if (n !== undefined) edit(items[n]);
+          if (event.target.closest('[data-new]')) { const note = { id: String(Date.now()), title: '', body: '', date: `今天 ${clockText()}` }; items.unshift(note); edit(note).focus(); }
+        });
+      },
+    },
 
-  // Horizontal Home/App Library paging: fully interruptible spring + direct drag.
-  let pageStart=0;
-  bindDirectGesture(home,{
-    onStart(e){ if(activeApp || e.target.closest('button,input,[data-liquid-slider]')) return; pageStart=pageMotion.value;pageMotion.interrupt(); home.dataset.pageGesture='1'; },
-    onMove({dx,dy,velocityX}){if(home.dataset.pageGesture!=='1'||Math.abs(dy)>Math.abs(dx)*1.3)return;const d=Math.max(simWidth*.72,1);pageMotion.direct(pageStart-dx/d,-velocityX*1000/d);},
-    onEnd({dx,velocityX}){ if(home.dataset.pageGesture!=='1')return; delete home.dataset.pageGesture; const next=(pageMotion.value>.5||dx<-80||velocityX<-.5)?1:0; pageMotion.to(next); }
-  });
+    files: {
+      view: () => NAV,
+      bind(layer, el) {
+        const page = (node) => ({ title: node === home ? '我的 iPhone' : node.label || node.name, large: true, body: `<div class="ios-files">${node.children.filter((c) => c.name !== 'Applications').map((c) => `<button type="button" data-node="${escapeHtml(c.name)}"><img src="${c.image ? picture(c.image) : c.children ? fileIconUrl('folder') : fileIconUrl('sheet', c.ext.slice(0, 4))}" alt="" class="${c.image ? 'is-image' : ''}" /><b>${escapeHtml(c.label || c.name)}</b><small>${c.children ? `${c.children.length} 项` : c.size}</small></button>`).join('')}</div>` });
+        const trail = [home];
+        const nav = navStack(layer, page(home));
+        el.addEventListener('click', (event) => {
+          const name = event.target.closest('[data-node]')?.dataset.node;
+          if (!name) return;
+          const node = trail[nav.depth - 1].children.find((c) => c.name === name);
+          if (node.children) { trail[nav.depth] = node; nav.push(page(node)); } else nav.push({ title: node.name, tone: node.image ? 'is-black' : 'is-paper', body: node.image ? `<img class="ios-fit" src="${picture(node.image)}" alt="" />` : `<pre>${escapeHtml(node.text)}</pre>` });
+        });
+      },
+    },
 
-  root.querySelector('[data-ios-cc-close]')?.addEventListener('click',()=>ccMotion.to(0));
-  root.querySelector('[data-ios-spotlight-open]')?.addEventListener('click',()=>{closeContextMenu();closeOverlays();setGlassGroupActive(spotlightSystemGlass,true);activateLiquidGlassElement(spotlightGlass);spotMotion.interrupt();spotMotion.to(1);const input=root.querySelector('[data-ios-spotlight-input]');const results=root.querySelector('[data-ios-spotlight-results]');results.innerHTML=searchResults(root,'');setTimeout(()=>input?.focus(),120);});
-  root.querySelector('[data-ios-spotlight-close]')?.addEventListener('click',()=>spotMotion.to(0));
-  const spotInput=root.querySelector('[data-ios-spotlight-input]'); spotInput?.addEventListener('input',()=>root.querySelector('[data-ios-spotlight-results]').innerHTML=searchResults(root,spotInput.value));
-  root.querySelector('[data-ios-spotlight-results]')?.addEventListener('click',(e)=>{const b=e.target.closest('[data-ios-app-open]');if(b)openApp(b.dataset.iosAppOpen,b);});
-  dim.addEventListener('click',()=>{closeContextMenu();closeOverlays();root.classList.remove('is-editing-home');});
+    photos: {
+      view: () => `<div class="ios-photos" data-library></div><div class="ios-viewer" data-viewer hidden></div>
+        ${iosTabs({className:'ios27-app-tabbar ios27-tabbar-shared', ariaLabel:'照片分栏', items:[{ id:'library', label:'图库' }, { id:'albums', label:'精选集' }]})}`,
+      bind(layer, el) {
+        const host = $('[data-library]', el);
+        const viewer = $('[data-viewer]', el);
+        const all = () => [...captured, ...photos];
+        const thumb = (p) => `<button type="button" data-photo="${p.id}" aria-label="${p.title}"><img src="${p.src || picture(p.id)}" alt="" draggable="false" /></button>`;
+        const show = (tab) => {
+          host.innerHTML = tab === 'albums'
+            ? `<div class="ios-scroll"><h1>精选集</h1>${[['雾海之上', (p) => p.id.startsWith('photo')], ['双星', (p) => p.id.startsWith('world')]].map(([name, test]) => { const set = photos.filter(test); return `<section class="ios-album"><button type="button" data-photo="${set[0].id}"><img src="${picture(set[0].id)}" alt="" /><b>${name}</b><small>${set.length} 张照片</small></button></section>`; }).join('')}</div>`
+            : `<div class="ios-scroll"><h1>图库</h1><div class="ios-photos__grid">${all().map(thumb).join('')}</div></div>`;
+        };
+        let current = 0;
+        const zoom = (id, button) => {
+          const items = all();
+          current = Math.max(0, items.findIndex((p) => p.id === id));
+          const p = items[current];
+          viewer.innerHTML = `<header><button type="button" class="ios-round" data-close aria-label="返回">${symbol('back', 19)}</button><span><b>${p.place}</b><small>${p.date}</small></span><button type="button" class="ios-round" aria-label="收藏">${symbol('heart', 19)}</button></header><img src="${p.src || picture(p.id)}" alt="${p.title}" draggable="false" />`;
+          viewer.hidden = false;
+          if (button) {
+            const base = root.getBoundingClientRect();
+            const r = button.getBoundingClientRect();
+            animate($(':scope > img', viewer), [{ transform: `translate(${r.left - base.left + r.width / 2 - W / 2}px,${r.top - base.top + r.height / 2 - H / 2}px) scale(${r.width / W})` }, { transform: 'none' }], { response: 0.42, damping: 0.86 });
+            animate(viewer, [{ backgroundColor: 'transparent' }, {}], { duration: 200, easing: 'linear' });
+          }
+        };
+        viewer.addEventListener('pointerdown', (event) => {
+          if (event.target.closest('button')) return;
+          const img = $(':scope > img', viewer);
+          let axis = '';
+          event.stopPropagation();
+          track(event, {
+            begin: (dx, dy) => { axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; return true; },
+            move: (dx, dy) => { img.style.transform = axis === 'x' ? `translateX(${dx}px)` : `translate(${dx}px,${dy}px) scale(${1 - clamp(Math.abs(dy) / H) * 0.6})`; if (axis === 'y') viewer.style.background = `rgb(0 0 0 / ${1 - clamp(Math.abs(dy) / 300)})`; },
+            end: ({ dx, dy, vx, vy, moved }) => {
+              if (!moved) return;
+              const from = img.style.transform;
+              img.style.transform = '';
+              viewer.style.background = '';
+              const items = all();
+              const step = dx < -W * 0.25 || vx < -400 ? 1 : dx > W * 0.25 || vx > 400 ? -1 : 0;
+              if (axis === 'y' && (Math.abs(dy) > 110 || Math.abs(vy) > 600)) { viewer.hidden = true; return; }
+              if (axis === 'x' && step && items[current + step]) { zoom(items[current + step].id); animate($(':scope > img', viewer), [{ transform: `translateX(${step * W + dx}px)` }, { transform: 'none' }], { response: 0.38, damping: 1 }); return; }
+              animate(img, [{ transform: from }, { transform: 'none' }], { response: 0.36, damping: 0.84 });
+            },
+          });
+        });
+        el.addEventListener('liquidtabs:change', (event) => show(event.detail?.tabId));
+        el.addEventListener('click', (event) => { const b = event.target.closest('[data-photo]'); if (b) zoom(b.dataset.photo, b); if (event.target.closest('[data-close]')) viewer.hidden = true; });
+        layer.refresh = () => show('library');
+        show('library');
+      },
+      shown: (layer) => { if (captured.length !== layer.seen) { layer.seen = captured.length; layer.refresh(); } },
+    },
 
-  const island=root.querySelector('[data-ios-island]');
-  const renderIsland=(p)=>{island.style.setProperty('--island-open',p.toFixed(4));island.classList.toggle('is-expanded',p>.5);};
-  const islandMotion=makeSpring(0,renderIsland,{dampingRatio:.72,stiffness:390}); island.addEventListener('click',()=>{islandMotion.interrupt();islandMotion.to(islandMotion.value>.45?0:1);});
+    camera: {
+      dark: true,
+      view: () => `<div class="ios-finder"><img src="${picture('photo-5')}" alt="" data-scene draggable="false" /><i></i><i></i><i></i><i></i><u data-flash></u></div><div class="ios-zoom">${[['0.5', 0.5], ['1×', 1], ['3', 3]].map(([label, z]) => `<button type="button" data-zoom="${z}" class="${z === 1 ? 'is-on' : ''}">${label}</button>`).join('')}</div><div class="ios-modes"><span>视频</span><b>照片</b><span>人像</span></div><footer><button type="button" class="ios-last" data-last aria-label="打开照片"><img src="${picture('photo-1')}" alt="" /></button><button type="button" class="ios-shutter" data-shutter aria-label="拍照"></button><button type="button" class="ios-round" data-flip aria-label="切换场景">${symbol('reload', 21)}</button></footer>`,
+      bind(layer, el) {
+        const scenes = ['photo-5', 'photo-2', 'photo-1', 'photo-4'];
+        const scene = $('[data-scene]', el);
+        let at = 0;
+        let zoom = 1;
+        const frame = () => { scene.style.transform = `scale(${1.18 * (zoom === 0.5 ? 0.9 : zoom)})`; };
+        frame();
+        el.addEventListener('click', (event) => {
+          const z = event.target.closest('[data-zoom]')?.dataset.zoom;
+          if (z) { zoom = Number(z); $$('[data-zoom]', el).forEach((b) => b.classList.toggle('is-on', b.dataset.zoom === z)); frame(); }
+          if (event.target.closest('[data-flip]')) { at = (at + 1) % scenes.length; scene.src = picture(scenes[at]); animate(scene.parentElement, [{ transform: 'perspective(900px) rotateY(80deg)' }, { transform: 'none' }], { response: 0.5, damping: 0.9 }); }
+          if (event.target.closest('[data-last]')) open('photos');
+          if (event.target.closest('[data-shutter]')) {
+            animate($('[data-flash]', el), [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out' });
+            const canvas = document.createElement('canvas');
+            const size = 900;
+            canvas.width = size * 0.75; canvas.height = size;
+            const s = 1.18 * (zoom === 0.5 ? 0.9 : zoom);
+            const cover2 = Math.max(canvas.width / scene.naturalWidth, canvas.height / scene.naturalHeight) * s;
+            canvas.getContext('2d').drawImage(scene, (canvas.width - scene.naturalWidth * cover2) / 2, (canvas.height - scene.naturalHeight * cover2) / 2, scene.naturalWidth * cover2, scene.naturalHeight * cover2);
+            const src = canvas.toDataURL('image/webp', 0.8);
+            captured.unshift({ id: `shot-${Date.now()}`, src, title: '刚刚拍摄', place: '现在', date: `今天 ${clockText()}` });
+            const last = $('[data-last] img', el);
+            last.src = src;
+            animate(last, [{ transform: 'scale(.4)' }, { transform: 'none' }], { response: 0.36, damping: 0.66 });
+          }
+        });
+      },
+    },
 
-  root.querySelectorAll('[data-ios-cc-tile]').forEach(tile=>tile.addEventListener('click',()=>tile.classList.toggle('is-active')));
-  let playing=true; root.querySelectorAll('[data-ios-music-play]').forEach(btn=>btn.addEventListener('click',()=>{playing=!playing;root.querySelectorAll('[data-ios-music-play]').forEach(x=>x.innerHTML=playing?icon.pause(20):icon.play(20));}));
+    weather: {
+      dark: true,
+      view: () => {
+        const min = Math.min(...weather.days.map((d) => d[1]));
+        const max = Math.max(...weather.days.map((d) => d[2]));
+        const day = (offset) => (offset === 0 ? '今天' : `周${weekdays[(new Date().getDay() + offset) % 7]}`);
+        return `<div class="ios-sky"><i></i></div><div class="ios-scroll"><header class="ios-weather__head"><h2>${weather.city}</h2><strong>${weather.now}°</strong><b>${weather.text}</b><span>最高 ${weather.high}°　最低 ${weather.low}°</span></header>
+          <section class="ios-pane"><small>全天晴朗，傍晚起风。</small><div class="ios-hours">${weather.hours.map(([t, icon, c]) => `<div><b>${t}</b><i class="is-${icon}">${symbol(icon, 21)}</i><b>${c}°</b></div>`).join('')}</div></section>
+          <section class="ios-pane"><small>7 日天气预报</small>${weather.days.map(([o, low, high]) => `<div class="ios-day"><b>${day(o)}</b><i class="is-sun">${symbol('sun', 19)}</i><span>${low}°</span><u style="--a:${((low - min) / (max - min)) * 100}%;--b:${((max - high) / (max - min)) * 100}%"></u><b>${high}°</b></div>`).join('')}</section>
+          <div class="ios-tiles"><section class="ios-pane"><small>体感温度</small><h3>-1°</h3><p>风让人感觉更冷。</p></section><section class="ios-pane"><small>湿度</small><h3>34%</h3><p>露点 -11°。</p></section><section class="ios-pane"><small>风</small><h3>14 km/h</h3><p>西北风。</p></section><section class="ios-pane"><small>日落</small><h3>16:53</h3><p>日出 07:27。</p></section></div></div>`;
+      },
+    },
 
-  root.querySelectorAll('[data-ios-app-back]').forEach(btn=>btn.addEventListener('click',()=>appMotion.to(0)));
-  root.querySelectorAll('[data-ios-thread]').forEach(btn=>btn.addEventListener('click',()=>{const view=root.querySelector('[data-ios-thread-view]');view.classList.add('is-open');view.setAttribute('aria-hidden','false');view.querySelectorAll('.ios27-system-glass').forEach(activateLiquidGlassElement);}));
-  root.querySelector('[data-ios-thread-close]')?.addEventListener('click',()=>{const view=root.querySelector('[data-ios-thread-view]');view.classList.remove('is-open');view.setAttribute('aria-hidden','true');});
-  root.querySelector('[data-ios-message-form]')?.addEventListener('submit',(e)=>{e.preventDefault();const input=e.currentTarget.querySelector('input');if(!input.value.trim())return;const body=root.querySelector('.ios27-thread-body');const bubble=document.createElement('span');bubble.className='is-out';bubble.textContent=input.value.trim();body.append(bubble);input.value='';body.scrollTop=body.scrollHeight;});
+    clock: {
+      dark: true,
+      view: () => `<div data-panes><section data-pane="world"><div class="ios-scroll"><h1>世界时钟</h1>${[['天津', 'Asia/Shanghai', '今天'], ['旧金山', 'America/Los_Angeles', ''], ['伦敦', 'Europe/London', ''], ['东京', 'Asia/Tokyo', '']].map(([city, zone]) => `<div class="ios-zone"><span><small data-diff="${zone}"></small><b>${city}</b></span><strong data-zone="${zone}"></strong></div>`).join('')}</div></section>
+        <section data-pane="watch" hidden><div class="ios-watch"><time data-watch>00:00.00</time><div><button type="button" data-lap>计次</button><button type="button" class="is-go" data-run>启动</button></div><ol data-laps></ol></div></section></div>
+        ${iosTabs({ className: 'ios27-app-tabbar ios27-tabbar-shared', ariaLabel: '时钟分栏', items: [{ id: 'world', label: '世界时钟' }, { id: 'watch', label: '秒表' }] })}`,
+      bind(layer, el) {
+        const paint = () => {
+          const now = new Date();
+          $$('[data-zone]', el).forEach((t) => { t.textContent = new Intl.DateTimeFormat('zh-CN', { hour: 'numeric', minute: '2-digit', hour12: false, timeZone: t.dataset.zone }).format(now); });
+          $$('[data-diff]', el).forEach((t) => { const there = new Date(now.toLocaleString('en-US', { timeZone: t.dataset.diff })); const h = Math.round((there - new Date(now.toLocaleString('en-US'))) / 36e5); t.textContent = `${there.getDate() === now.getDate() ? '今天' : there < now ? '昨天' : '明天'}，${h ? `${h > 0 ? '早' : '晚'} ${Math.abs(h)} 小时` : '本地'}`; });
+        };
+        paint();
+        const timer = setInterval(paint, 5000);
+        let base = 0;
+        let from = 0;
+        let frame = 0;
+        let laps = [];
+        const face = $('[data-watch]', el);
+        const text = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(Math.floor(ms / 10) % 100).padStart(2, '0')}`;
+        const value = () => base + (from ? performance.now() - from : 0);
+        const loop = () => { face.textContent = text(value()); frame = from && layer.el.isConnected ? requestAnimationFrame(loop) : 0; };
+        el.addEventListener('click', (event) => {
+          if (event.target.closest('[data-run]')) { if (from) { base = value(); from = 0; } else { from = performance.now(); loop(); } }
+          if (event.target.closest('[data-lap]')) { if (from) laps.unshift(value()); else { base = 0; laps = []; face.textContent = text(0); } }
+          const run = $('[data-run]', el);
+          run.textContent = from ? '停止' : '启动';
+          run.className = from ? 'is-stop' : 'is-go';
+          $('[data-lap]', el).textContent = from || !base ? '计次' : '复位';
+          $('[data-laps]', el).innerHTML = laps.map((ms, i) => `<li><span>计次 ${laps.length - i}</span>${text(ms - (laps[i + 1] || 0))}</li>`).join('');
+        });
+        el.addEventListener('liquidtabs:change', (event) => $$('[data-pane]', el).forEach((p) => { p.hidden = p.dataset.pane !== event.detail?.tabId; }));
+        layer.cleanup.push(() => { clearInterval(timer); cancelAnimationFrame(frame); });
+      },
+    },
 
-  const noteTitle=root.querySelector('[data-ios-note-title]'), noteBody=root.querySelector('[data-ios-note-body]');
-  try{noteTitle.textContent=localStorage.getItem('viudira-ios27-note-title')||noteTitle.textContent;noteBody.textContent=localStorage.getItem('viudira-ios27-note-body')||noteBody.textContent;}catch{}
-  const saveNote=()=>{try{localStorage.setItem('viudira-ios27-note-title',noteTitle.textContent);localStorage.setItem('viudira-ios27-note-body',noteBody.textContent);}catch{}}; noteTitle?.addEventListener('input',saveNote);noteBody?.addEventListener('input',saveNote);
+    calculator: {
+      dark: true,
+      view: () => `<output data-out>0</output><div class="ios-keys">${['AC', '±', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', '.', '='].map((k) => `<button type="button" data-key="${k}" class="${'÷×−+='.includes(k) ? 'is-op' : ['AC', '±', '%'].includes(k) ? 'is-fn' : ''}${k === '0' ? ' is-wide' : ''}">${k}</button>`).join('')}</div>`,
+      bind(layer, el) {
+        const out = $('[data-out]', el);
+        const press = createCalculator((text) => { out.textContent = text; out.style.fontSize = text.length > 7 ? `${Math.max(34, 88 - (text.length - 7) * 8)}px` : ''; });
+        el.addEventListener('click', (event) => { const k = event.target.closest('[data-key]')?.dataset.key; if (k) press(k); });
+      },
+    },
 
-  root.querySelector('[data-ios-safari-form]')?.addEventListener('submit',(e)=>{e.preventDefault();const input=root.querySelector('[data-ios-safari-input]');showToast(root,`打开 ${input.value || '起始页'}`);input.blur();});
-  root.querySelector('[data-ios-exit]')?.addEventListener('click',()=>{location.hash='#/settings';});
+    calendar: {
+      view: () => `<header class="ios-bar"><button type="button" class="ios-round" data-shift="-1" aria-label="上个月">${symbol('back', 19)}</button><b></b><button type="button" class="ios-round" data-shift="1" aria-label="下个月">${symbol('forward', 19)}</button></header><div class="ios-scroll"><h1 data-title></h1><div class="ios-month" data-month></div><h3 class="ios-head" data-day></h3><div data-events></div></div>`,
+      bind(layer, el) {
+        const now = new Date();
+        let offset = 0;
+        let picked = now;
+        const on = (date) => events.filter((e) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + e.offset).toDateString() === date.toDateString());
+        const paint = () => {
+          const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+          $('[data-title]', el).textContent = `${first.getFullYear()}年${first.getMonth() + 1}月`;
+          $('[data-month]', el).innerHTML = weekdays.map((d) => `<small>${d}</small>`).join('') + monthCells(first.getFullYear(), first.getMonth()).map((c) => `<button type="button" data-date="${c.date.toISOString()}" class="${c.inside ? '' : 'is-out'}${c.today ? ' is-today' : ''}${c.date.toDateString() === picked.toDateString() ? ' is-on' : ''}">${c.day}<i>${on(c.date).map((e) => `<u style="background:${e.color}"></u>`).join('')}</i></button>`).join('');
+          const today = on(picked);
+          $('[data-day]', el).textContent = dateText(picked);
+          $('[data-events]', el).innerHTML = today.length ? today.map((e) => `<div class="ios-event" style="--c:${e.color}"><b>${e.title}</b><small>${e.time} – ${e.end}</small></div>`).join('') : '<p class="ios-foot">没有日程</p>';
+        };
+        el.addEventListener('click', (event) => {
+          const s = event.target.closest('[data-shift]')?.dataset.shift;
+          const d = event.target.closest('[data-date]')?.dataset.date;
+          if (s) offset += Number(s);
+          if (d) picked = new Date(d);
+          if (s || d) paint();
+        });
+        paint();
+      },
+    },
 
-  const glassSlider=root.querySelector('[data-setting-slider="iosGlass"]'); glassSlider?.addEventListener('liquidslider:input',(e)=>{
-    const t=Number(e.detail?.value??58)/100; root.style.setProperty('--ios-glass-level',t.toFixed(3));
-    root.style.setProperty('--ios-material-alpha',mix(.075,.34,t).toFixed(3));
-    root.style.setProperty('--ios-material-blur',`${mix(6,14,t).toFixed(1)}px`);
-    root.querySelectorAll('.ios27-glass-primary').forEach(el=>setLiquidGlassState(el,{surfaceAlpha:mix(.025,.20,t),blur:mix(.35,4.8,t),intensity:mix(1.40,1.10,t),highlightAlpha:1}));
-  });
-  root.querySelector('[data-setting-toggle="iosReduceTransparency"]')?.addEventListener('liquidtoggle:change',(e)=>root.classList.toggle('reduce-transparency',Boolean(e.detail?.checked)));
-  root.querySelector('[data-setting-toggle="iosReduceMotion"]')?.addEventListener('liquidtoggle:change',(e)=>root.classList.toggle('reduce-motion',Boolean(e.detail?.checked)));
-  root.querySelector('[data-setting-slider="iosBrightness"]')?.addEventListener('liquidslider:input',(e)=>root.style.setProperty('--ios-brightness',(0.55+Number(e.detail?.value??72)/100*.65).toFixed(3)));
+    reminders: {
+      view: () => `<div class="ios-scroll"><h1 style="color:#0a84ff">提醒事项</h1><section class="ios-list" data-remind></section><form class="ios-add"><input type="text" placeholder="新提醒事项" aria-label="新提醒事项" enterkeyhint="done" /></form></div>`,
+      bind(layer, el) {
+        const items = [['给启动流程补一张图', false], ['回复新人的问题', true], ['合并前再跑一遍测试', false]];
+        const paint = () => { $('[data-remind]', el).innerHTML = items.map(([text, done], i) => `<button type="button" class="ios-remind${done ? ' is-done' : ''}" data-remind-item="${i}"><i></i><span>${escapeHtml(text)}</span></button>`).join(''); };
+        el.addEventListener('click', (event) => { const b = event.target.closest('[data-remind-item]'); if (b) { const item = items[b.dataset.remindItem]; item[1] = !item[1]; b.classList.toggle('is-done', item[1]); } });
+        $('form', el).addEventListener('submit', (event) => { event.preventDefault(); const input = $('.ios-add input', el); if (input.value.trim()) { items.push([input.value.trim(), false]); input.value = ''; paint(); } });
+        paint();
+      },
+    },
 
-  const updateClock=()=>{if(!root.isConnected)return false;const now=new Date();const time=now.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});root.querySelectorAll('[data-ios-time],[data-ios-lock-time]').forEach(el=>el.textContent=time);root.querySelector('[data-ios-lock-date]')?.replaceChildren(document.createTextNode(new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long'}).format(now)));return true;};
-  const visibilityHandler=()=>{
-    if(document.hidden){
-      setHomePrimaryActive(false);
-      setGlassGroupActive(lockSystemGlass,false);
-      setGlassGroupActive(ccSystemGlass,false);
-      setGlassGroupActive(notificationSystemGlass,false);
-      setGlassGroupActive(spotlightSystemGlass,false);
-      root.querySelectorAll('[data-ios-app] .ios27-system-glass').forEach(suspendLiquidGlassElement);
-      suspendLiquidGlassElement(contextGlass);
+    phone: {
+      view: () => `<div class="ios-dial"><output data-number></output><div>${[['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']].map(([k, s]) => `<button type="button" data-digit="${k}">${k}<small>${s}</small></button>`).join('')}<span></span><button type="button" class="is-call" data-call aria-label="呼叫">${symbol('phone', 30)}</button><button type="button" class="is-erase" data-erase aria-label="删除">${symbol('backspace', 26)}</button></div></div><div class="ios-calling" data-calling hidden></div>`,
+      bind(layer, el) {
+        const out = $('[data-number]', el);
+        const panel = $('[data-calling]', el);
+        let number = '';
+        let timer = 0;
+        const paint = () => { out.textContent = number.replace(/^(\d{3})(\d{1,4})(\d*)$/, (m, a, b, c) => [a, b, c].filter(Boolean).join(' ')); el.classList.toggle('has-number', Boolean(number)); };
+        el.addEventListener('click', (event) => {
+          const d = event.target.closest('[data-digit]')?.dataset.digit;
+          if (d && number.length < 13) number += d;
+          if (event.target.closest('[data-erase]')) number = number.slice(0, -1);
+          if (event.target.closest('[data-call]') && number) {
+            panel.hidden = false;
+            panel.innerHTML = `<img src="${picture('ios-dark')}" alt="" /><b>${escapeHtml(out.textContent)}</b><span data-state>正在呼叫…</span><button type="button" data-hang aria-label="挂断">${symbol('phone', 32)}</button>`;
+            animate(panel, [{ opacity: 0, transform: 'scale(1.06)' }, { opacity: 1, transform: 'none' }], { response: 0.4, damping: 1 });
+            timer = setTimeout(() => { const s = $('[data-state]', panel); if (s) s.textContent = '模拟器没有信号，无法接通'; }, 2600);
+          }
+          if (event.target.closest('[data-hang]')) { clearTimeout(timer); animate(panel, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease' }).finished.then(() => { panel.hidden = true; }, () => {}); }
+          paint();
+        });
+        paint();
+      },
+    },
+
+    safari: {
+      view: () => `<div class="ios-web" data-web></div><form class="ios-address os-glass">${symbol('aa', 20)}<input type="text" aria-label="地址" placeholder="搜索或输入网站名称" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" /><button type="button" data-web-home aria-label="起始页">${symbol('tabs', 19)}</button></form>`,
+      bind(layer, el) {
+        const view = $('[data-web]', el);
+        const input = $('input', el);
+        const sites = [['ViudiraTech', '', 'V', '#111'], ['项目', '#/projects', '项', '#0a84ff'], ['Uinxed', '#/projects/uinxed-kernel', 'U', '#c77a1c'], ['SpaceOS-9', '#/projects/spaceos-9', 'S', '#2f62e8'], ['社区', '#/community', '社', '#30b94e'], ['动态', '#/activity', '动', '#ff375f'], ['关于', '#/about', '关', '#8e5cf0']];
+        const start = () => { input.value = ''; view.innerHTML = `<div class="ios-scroll"><h1>个人收藏</h1><div class="ios-favs">${sites.map(([name, hash, mark, c]) => `<button type="button" data-site="${hash}"><i style="background:${c}">${mark}</i><span>${name}</span></button>`).join('')}</div><p class="ios-foot">这台模拟的 iPhone 没有连接互联网，只能打开 ViudiraTech 自己的页面。</p></div>`; };
+        const go = (hash) => { input.value = `viudiratech/${hash.replace('#/', '')}`; view.innerHTML = `<iframe title="ViudiraTech" src="${location.pathname}?embedded=1${hash || '#/'}"></iframe>`; };
+        el.addEventListener('click', (event) => { const b = event.target.closest('[data-site]'); if (b) go(b.dataset.site); if (event.target.closest('[data-web-home]')) start(); });
+        $('form', el).addEventListener('submit', (event) => {
+          event.preventDefault();
+          const q = input.value.trim().toLowerCase();
+          const hit = q && sites.find(([name, hash]) => name.toLowerCase().includes(q) || (!hash && q.includes('viudira')));
+          if (hit) go(hit[1]); else view.innerHTML = `<div class="ios-scroll ios-offline"><h2>Safari 打不开此网页</h2><p>找不到“${escapeHtml(input.value)}”。</p></div>`;
+          input.blur();
+        });
+        start();
+      },
+    },
+
+    store: {
+      view: () => `<div class="ios-scroll"><small class="ios-kicker">${dateText()}</small><h1>Today</h1><a class="ios-hero" href="https://github.com/ViudiraTech/Uinxed-Kernel" target="_blank" rel="noopener noreferrer"><img src="${picture('world-uinxed')}" alt="" /><span><small>社区旗舰</small><b>Uinxed-Kernel</b>从第一条指令开始，写一个内核。</span></a>
+        <h3 class="ios-head">来自 ViudiraTech</h3><section class="ios-list">${[['SpaceOS-9', '用 Rust 编写的研究内核', 'S', '#2f62e8', 'SpaceOS-9'], ['ApexBIOS', '32 位保护模式的 x86 固件', 'A', '#d9431e', 'ApexBIOS'], ['Sim6502', '兼容 Apple I 的 6502 模拟器', '65', '#30b94e', 'Sim6502'], ['Paizer', '连接终端与浏览器的即时通讯', 'P', '#8e5cf0', 'Paizer-Open-source-instant-messenger']].map(([name, text, mark, c, repo]) => `<div class="ios-product"><i style="background:${c}">${mark}</i><span><b>${name}</b><small>${text}</small></span><a href="https://github.com/ViudiraTech/${repo}" target="_blank" rel="noopener noreferrer">查看</a></div>`).join('')}</section></div>`,
+    },
+
+    music: {
+      view: () => `<div class="ios-scroll"><h1>资料库</h1>${['雾海之上', '双星'].map((album) => { const set = tracks.filter((t) => t.album === album); return `<section class="ios-record"><img src="${picture(set[0].art)}" alt="" /><div><b>${album}</b><small>Viudira Ensemble</small></div>${set.map((t) => `<button type="button" data-track="${tracks.indexOf(t)}"><span>${t.title}</span><small>${timeText(t.length)}</small></button>`).join('')}</section>`; }).join('')}<p class="ios-foot">每首曲子都由浏览器现场合成。</p></div><button type="button" class="ios-mini os-glass" data-expand></button><div class="ios-now" data-now aria-hidden="true"></div>`,
+      bind(layer, el) {
+        const mini = $('[data-expand]', el);
+        const now = $('[data-now]', el);
+        const rise = spring(0, () => { const v = clamp(rise.value, 0, 1.02); now.style.transform = `translate3d(0,${((1 - v) * 101).toFixed(2)}%,0)`; now.style.visibility = v < 0.003 ? 'hidden' : 'visible'; });
+        const setNow = (on, velocity = 0) => { rise.velocity = velocity; rise.to(on ? 1 : 0, SPRING_SHEET); now.setAttribute('aria-hidden', String(!on)); root.classList.toggle('is-ink-light', on); };
+        now.innerHTML = `<div class="ios-now__bg"><img alt="" /></div><i class="ios-grab"></i><img class="ios-now__art" alt="" draggable="false" /><div class="ios-now__text"><b></b><small></small></div><div class="ios-now__bar" data-seek><i><u></u></i><span><small data-at></small><small data-left></small></span></div><div class="ios-now__keys"><button type="button" data-music="previous" aria-label="上一首">${symbol('previous', 30)}</button><button type="button" data-music="toggle" aria-label="播放或暂停"></button><button type="button" data-music="next" aria-label="下一首">${symbol('next', 30)}</button></div>`;
+        const clock = () => { const s = player.state; $('u', now).style.transform = `scaleX(${s.position / s.track.length})`; $('[data-at]', now).textContent = timeText(s.position); $('[data-left]', now).textContent = `-${timeText(s.track.length - s.position)}`; };
+        const sync = (s) => {
+          const art = picture(s.track.art);
+          mini.innerHTML = `<img src="${art}" alt="" /><b>${s.track.title}</b><span data-music="toggle">${symbol(s.playing ? 'pause' : 'play', 21)}</span><span data-music="next">${symbol('next', 19)}</span>`;
+          $$('img', now).forEach((img) => { if (img.getAttribute('src') !== art) img.src = art; });
+          $('.ios-now__text b', now).textContent = s.track.title;
+          $('.ios-now__text small', now).textContent = `${s.track.artist} — ${s.track.album}`;
+          $('.ios-now__keys [data-music="toggle"]', now).innerHTML = symbol(s.playing ? 'pause' : 'play', 46);
+          now.classList.toggle('is-playing', s.playing);
+          $$('[data-track]', el).forEach((b) => b.classList.toggle('is-on', Number(b.dataset.track) === s.index && s.playing));
+          clock();
+        };
+        layer.cleanup.push(player.subscribe(sync));
+        const timer = setInterval(() => { if (player.state.playing && rise.target) clock(); }, 500);
+        layer.cleanup.push(() => clearInterval(timer));
+        el.addEventListener('click', (event) => { const t = event.target.closest('[data-track]'); if (t) player.play(Number(t.dataset.track)); if (event.target.closest('[data-expand]') && !event.target.closest('[data-music]')) setNow(true); });
+        now.addEventListener('pointerdown', (event) => {
+          if (event.target.closest('button')) return;
+          const bar = event.target.closest('[data-seek]');
+          if (bar) { const r = bar.getBoundingClientRect(); const seek = (x) => player.seek(clamp((x - r.left) / r.width) * player.state.track.length); seek(event.clientX); track(event, { slop: 1, move: (dx, dy, e) => seek(e.clientX) }); return; }
+          track(event, { begin: (dx, dy) => dy > Math.abs(dx), move: (dx, dy) => rise.direct(1 - clamp(dy / H)), end: ({ dy, vy, moved }) => { if (moved) setNow(!(dy > H * 0.25 || vy > 500), -vy / H); } });
+        });
+        rise.snap(0);
+        now.style.visibility = 'hidden';
+        now.style.transform = 'translate3d(0,101%,0)';
+      },
+    },
+  };
+
+  /* Pointer routing: edges first, then whatever is on top. ----------------- */
+  root.addEventListener('pointerdown', (event) => {
+    if (event.button || $('[data-menu-layer]').firstChild) return;
+    const { x, y } = local(event);
+    if (islandOpen && !event.target.closest('[data-island]')) { islandOpen = false; renderIsland(); }
+    if (event.target.closest('[data-island]')) return;
+    if (ccSpring.target || ccSpring.value > 0.1) {
+      const bar = event.target.closest('[data-fader]');
+      if (bar) fader(event, bar); else ccGesture(event);
       return;
     }
-    if(unlocked && !activeApp)setHomePrimaryActive(true);
-    if(spotMotion.value>.02)activateLiquidGlassElement(spotlightGlass);
-  };
-  document.addEventListener('visibilitychange',visibilityHandler);
-  updateClock(); const timer=setInterval(()=>{if(!updateClock()){clearInterval(timer);simResizeObserver.disconnect();document.removeEventListener('visibilitychange',visibilityHandler);}},15000);
+    if (y < 44) { event.preventDefault(); if (x > W * 0.6) ccGesture(event); else if (!coverSpring.target) coverGesture(event, true); return; }
+    if (coverSpring.target) { coverGesture(event, false); return; }
+    if (y > H - 26) { event.preventDefault(); homeGesture(event); return; }
+    if (state.mode === 'switcher') { event.preventDefault(); deckGesture(event); return; }
+    if (spotSpring.target) { if (event.target === spot || event.target.closest('[data-spot-list]') === event.target) track(event, { end: ({ dy, moved }) => { if (!moved || dy < -40) closeSpot(); } }); return; }
+    if (state.mode === 'home') { homeScreenGesture(event); return; }
+    if (state.mode === 'app' && x < 24) state.app?.nav?.edge(event);
+  });
+  root.addEventListener('click', (event) => {
+    const music = event.target.closest('[data-music]')?.dataset.music;
+    if (music) { player[music](); return; }
+    const launch = event.target.closest('[data-launch]');
+    if (launch && !coverSpring.target && (state.mode === 'home' || launch.closest('[data-spot]')) && !$('[data-menu-layer]').firstChild) {
+      if (launch.dataset.as) {
+        const base = root.getBoundingClientRect();
+        const r = launch.getBoundingClientRect();
+        open(launch.dataset.launch, { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, w: r.width, h: r.height, el: null });
+      } else open(launch.dataset.launch);
+      return;
+    }
+    if (event.target.closest('[data-spotlight]')) { setSpot(true); return; }
+    if (event.target.closest('[data-torch]')) { toggles.torch = !toggles.torch; $('[data-torch]').classList.toggle('is-on', toggles.torch); return; }
+    if (event.target.closest('[data-lock-camera]')) { setCover(false); open('camera', { x: W - 58, y: H - 76, w: 52, el: null }); return; }
+    if (event.target.closest('[data-cc-exit]')) { leave(); return; }
+    if (event.target.closest('[data-cc-dark]')) { appearance(root.dataset.appearance === 'dark' ? 'light' : 'dark'); return; }
+    const app = event.target.closest('[data-cc-app]')?.dataset.ccApp;
+    if (app) { setCC(0); if (coverSpring.target) setCover(false); open(app); return; }
+    const toggle = event.target.closest('[data-cc-toggle]');
+    if (toggle) { const id = toggle.dataset.ccToggle; toggles[id] = !toggles[id]; toggle.classList.toggle('is-on', toggles[id]); if (id === 'torch') $('[data-torch]').classList.toggle('is-on', toggles.torch); }
+  });
+  root.addEventListener('contextmenu', (event) => event.preventDefault());
+  root.addEventListener('dragstart', (event) => event.preventDefault());
+  document.addEventListener('keydown', (event) => { if (event.key !== 'Escape') return; if (ccSpring.target) setCC(0); else if (spotSpring.target) closeSpot(); else if (state.mode !== 'home') goHome(); }, { signal });
+  window.addEventListener('resize', () => {
+    /* The on-screen keyboard also fires this; keep layers glued to the screen. */
+    W = root.clientWidth;
+    H = root.clientHeight;
+    running.forEach((layer) => { if (layer === state.app && state.mode === 'app') { layer.x.snap(W / 2); layer.y.snap(H / 2); layer.w.snap(W); layer.h.snap(H); } });
+    renderHome();
+  }, { signal });
 
-  renderUnlock(0); renderApp(0); renderCC(0); renderNC(0); renderSpot(0); renderPage(0); renderIsland(0);
-  requestAnimationFrame(()=>root.classList.add('is-ready'));
+  let minute = -1;
+  const tick = () => {
+    if (!root.isConnected) { life.abort(); clearInterval(timer); running.forEach((l) => l.cleanup.forEach((fn) => fn())); player.stop(); setReducedMotion(false); return; }
+    if (islandOpen) { const s = player.state; const bar = $('.ios-island__time u'); if (bar) { bar.style.transform = `scaleX(${s.position / s.track.length})`; $('[data-at]', island).textContent = timeText(s.position); } }
+    const now = new Date();
+    if (now.getMinutes() === minute) return;
+    minute = now.getMinutes();
+    $('[data-time]').textContent = clockText(now);
+    $('[data-lock-time]').textContent = clockText(now);
+    $('[data-lock-date]').textContent = dateText(now);
+  };
+  const timer = setInterval(tick, 1000);
+  tick();
+  ccSpring.snap(0);
+  spotSpring.snap(0);
+  coverSpring.snap(1);
+  root.classList.add('is-ready');
 }

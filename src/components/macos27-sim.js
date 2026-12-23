@@ -1,882 +1,1271 @@
-import { systemButton, systemToggle, systemSlider, bindSystemControls } from './liquid-system-controls.js';
+import { systemToggle, systemSlider, bindSystemControls } from './liquid-system-controls.js';
 import { bindSystemGlassDynamics } from './system-glass-dynamics.js';
-import { activateLiquidGlassElement, deactivateLiquidGlassElement, suspendLiquidGlassElement, setLiquidGlassState } from '../glass/liquid-glass.js';
+import { hydrateLiquidGlass, destroyLiquidGlassWithin } from '../glass/liquid-glass.js';
+import { SpringValue } from '../animation/catalog-motion.js';
+import { BENCHMARK } from '../data/benchmarks.js';
+import { escapeHtml } from '../utils/html.js';
+import { appIcon, appIconUrl, fileIconUrl, symbol } from '../os27/icons.js';
+import { animate, clamp, lerp, perFrame, reducedMotion, setReducedMotion, smooth } from '../os27/motion.js';
+import { player, timeText, tracks } from '../os27/player.js';
+import { calculate, createCalculator } from '../os27/calculator.js';
+import {
+  clockText, conversations, dateText, events, home, monthCells, noteStore, photos, picture, walk, weather, weekdays,
+} from '../os27/content.js';
 
-function svg(body, size = 18, viewBox = '0 0 24 24') {
-  return `<svg viewBox="${viewBox}" width="${size}" height="${size}" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-}
+/*
+ * macOS 27 easter egg.
+ *
+ * Windows are created when an app opens and removed when it closes. Moving
+ * things only ever changes transforms; the one live lens is the Dock.
+ */
 
-const icon = {
-  wifi: (s = 18) => svg('<path d="M4.5 9.5a11 11 0 0 1 15 0"/><path d="M7.5 12.5a6.8 6.8 0 0 1 9 0"/><path d="M10.5 15.5a2.7 2.7 0 0 1 3 0"/><circle cx="12" cy="18.3" r=".7" fill="currentColor" stroke="none"/>', s),
-  battery: (s = 20) => svg('<rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M21 10v4"/><path d="M5.5 9.5h10v5h-10z" fill="currentColor" stroke="none"/>', s),
-  control: (s = 18) => svg('<path d="M5 7h14M5 17h14"/><circle cx="9" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="2" fill="currentColor" stroke="none"/>', s),
-  search: (s = 18) => svg('<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', s),
-  folder: (s = 26) => svg('<path d="M3 7.5h7l2 2h9v9.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 9.5h18"/>', s),
-  grid: (s = 18) => svg('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>', s),
-  list: (s = 18) => svg('<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none"/>', s),
-  gear: (s = 26) => svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.55V20.3h-3v-.1a1.7 1.7 0 0 0-1.03-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 0 0 7.05 15a1.7 1.7 0 0 0-1.55-1.03H5.4v-3h.1a1.7 1.7 0 0 0 1.55-1.03 1.7 1.7 0 0 0-.34-1.87l-.06-.06L8.77 5.9l.06.06a1.7 1.7 0 0 0 1.87.34A1.7 1.7 0 0 0 11.73 4.75v-.1h3v.1a1.7 1.7 0 0 0 1.03 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06 2.12 2.12-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.55 1.03h.1v3h-.1A1.7 1.7 0 0 0 19.4 15Z"/>', s),
-  compass: (s = 26) => svg('<circle cx="12" cy="12" r="9"/><path d="m15.7 8.3-2.2 5.2-5.2 2.2 2.2-5.2 5.2-2.2Z"/>', s),
-  terminal: (s = 26) => svg('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M12.5 15H17"/>', s),
-  note: (s = 26) => svg('<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 8h16M8 12h8M8 16h6"/>', s),
-  mail: (s = 26) => svg('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m5 8 7 5 7-5"/>', s),
-  calendar: (s = 26) => svg('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/><path d="M8 14h3M13 14h3M8 17h3"/>', s),
-  message: (s = 26) => svg('<path d="M20 15a4 4 0 0 1-4 4H9l-5 2 1.4-4A7 7 0 0 1 4 13V9a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4Z"/>', s),
-  plus: (s = 18) => svg('<path d="M12 5v14M5 12h14"/>', s),
-  back: (s = 18) => svg('<path d="m15 5-7 7 7 7"/>', s),
-  forward: (s = 18) => svg('<path d="m9 5 7 7-7 7"/>', s),
-  share: (s = 18) => svg('<path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M5 11v8h14v-8"/>', s),
-  sidebar: (s = 18) => svg('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>', s),
-  bell: (s = 18) => svg('<path d="M6 10a6 6 0 0 1 12 0v4l2 2H4l2-2Z"/><path d="M10 19h4"/>', s),
-  moon: (s = 18) => svg('<path d="M19 15.5A7.5 7.5 0 0 1 8.5 5 7.5 7.5 0 1 0 19 15.5Z"/>', s),
-  bluetooth: (s = 18) => svg('<path d="m12 3 5 5-10 8 5 5V3Zm0 0v18M7 8l10 8"/>', s),
-  mirror: (s = 18) => svg('<rect x="3" y="5" width="13" height="10" rx="2"/><rect x="8" y="9" width="13" height="10" rx="2"/>', s),
-  chevron: (s = 14) => svg('<path d="m9 6 6 6-6 6"/>', s),
+const MENU_H = 30;
+const DOCK_APPS = ['finder', 'apps', 'safari', 'messages', 'photos', 'calendar', 'notes', 'music', 'terminal', 'settings'];
+const LABELS = {
+  finder: '访达', apps: 'App', safari: 'Safari 浏览器', messages: '信息', photos: '照片', calendar: '日历', notes: '备忘录',
+  music: '音乐', terminal: '终端', settings: '系统设置', calculator: '计算器', about: '关于本机', trash: '废纸篓',
 };
-
-const apps = {
-  finder: { label: 'Finder' },
-  launchpad: { label: '启动台' },
-  safari: { label: 'Safari' },
-  notes: { label: '备忘录' },
-  terminal: { label: '终端' },
-  messages: { label: '信息' },
-  calendar: { label: '日历' },
-  settings: { label: '系统设置' },
+const WALLPAPERS = {
+  bridge: { label: '金门', light: 'mac-light', dark: 'mac-dark' },
+  dusk: { label: '日落', light: 'photo-1', dark: 'photo-1' },
+  far: { label: '远眺', light: 'photo-6', dark: 'photo-4' },
+  amber: { label: '琥珀', light: 'world-uinxed', dark: 'world-uinxed' },
+  ring: { label: '环', light: 'world-spaceos', dark: 'world-spaceos' },
 };
+const ACCENTS = ['#0a7aff', '#af52de', '#ff2d78', '#ff3b30', '#ff9500', '#ffc600', '#34b94c', '#8e8e93'];
 
-function appGlyph(kind) {
-  const content = {
-    finder: '<span class="macos27-finder-face"><i></i><i></i><b></b></span>',
-    settings: icon.gear(30),
-    safari: icon.compass(31),
-    terminal: icon.terminal(30),
-    notes: icon.note(30),
-    launchpad: icon.grid(29),
-    messages: icon.message(30),
-    calendar: '<span class="macos27-calendar-glyph"><b>16</b></span>',
-    mail: icon.mail(30),
-  }[kind] || icon.folder(28);
-  return `<span class="macos27-app-icon macos27-app-icon--${kind}">${content}</span>`;
-}
+const macToggle = (options) => systemToggle({ platform: 'macos', ...options });
+const macSlider = (options) => systemSlider({ platform: 'macos', ...options });
+const button = (name, label, attrs = '', size = 16) => `<button class="mac-tool" type="button" aria-label="${label}" title="${label}" ${attrs}>${symbol(name, size)}</button>`;
+const group = (...items) => `<span class="mac-tools">${items.join('')}</span>`;
+const sideItem = (icon, label, attrs, color = '', active = false) => `<button class="mac-side__item${active ? ' is-active' : ''}" type="button" ${attrs}><i style="${color ? `--tint:${color}` : ''}">${symbol(icon, 15)}</i><span>${label}</span></button>`;
 
-function macButton({ label, className = '', preset = 'macos-control', attributes = '', ariaLabel = '' }) {
-  const role = preset === 'macos-clear-control' ? 'clear' : preset === 'macos-popover' ? 'popover' : 'control';
-  return systemButton({ platform: 'macos', role, label, className, attributes, ariaLabel });
-}
-const macToggle = (options = {}) => systemToggle({ platform: 'macos', ...options });
-const macSlider = (options = {}) => systemSlider({ platform: 'macos', ...options });
-
-function dockButton(kind, label) {
-  return macButton({
-    label: `${appGlyph(kind)}<span class="macos27-dock-tip">${label}</span><span class="macos27-running-dot" aria-hidden="true"></span>`,
-    preset: 'macos-clear-control',
-    className: 'macos27-dock-button',
-    attributes: `data-macos-app="${kind}" aria-label="${label}"`,
-  });
-}
-
-function trafficLights() {
-  return `<div class="macos27-traffic">
-    <button class="is-close" data-window-action="close" aria-label="关闭"></button>
-    <button class="is-minimize" data-window-action="minimize" aria-label="最小化"></button>
-    <button class="is-zoom" data-window-action="zoom" aria-label="缩放"></button>
-  </div>`;
-}
-
-function toolbarButton(label, svgIcon, attrs = '') {
-  return macButton({ label: svgIcon, ariaLabel: label, className: 'macos27-toolbar-button', attributes: attrs });
-}
-
-const finderFiles = {
-  recents: [
-    ['folder', 'ViudiraTech', '今天 14:26', '12 个项目'], ['code', 'Uinxed-Agent', '今天 12:08', 'Go'], ['doc', 'README.md', '昨天', 'Markdown'],
-    ['folder', 'Projects', '星期五', '8 个项目'], ['code', 'LiquidGlass.js', '星期四', 'JavaScript'], ['doc', 'notes.txt', '星期三', '文本'],
-  ],
-  applications: [
-    ['app:safari', 'Safari', '应用程序', '浏览器'], ['app:notes', '备忘录', '应用程序', '效率'], ['app:terminal', '终端', '应用程序', '开发工具'],
-    ['app:messages', '信息', '应用程序', '通讯'], ['app:calendar', '日历', '应用程序', '效率'], ['app:settings', '系统设置', '应用程序', '系统'],
-  ],
-  desktop: [['folder', 'Screenshots', '今天', '4 个项目'], ['doc', 'roadmap.md', '昨天', 'Markdown'], ['code', 'demo.html', '昨天', 'HTML']],
-  documents: [['folder', 'Design', '今天', '6 个项目'], ['doc', 'kernel-notes.md', '昨天', 'Markdown'], ['doc', 'ideas.txt', '星期五', '文本']],
-  downloads: [['doc', 'release-notes.pdf', '今天', 'PDF'], ['code', 'sample.zip', '昨天', '归档'], ['doc', 'wallpaper.heic', '星期五', '图像']],
-  airdrop: [['doc', '等待附近设备…', '—', 'AirDrop 已开启']],
-};
-
-function finderCards(section = 'recents') {
-  return (finderFiles[section] || finderFiles.recents).map(([type, name, date, meta]) => {
-    let visual = '';
-    if (type === 'folder') visual = `<span class="macos27-file-icon macos27-file-icon--folder">${icon.folder(35)}</span>`;
-    else if (type.startsWith('app:')) visual = appGlyph(type.slice(4));
-    else if (type === 'code') visual = '<span class="macos27-file-icon macos27-file-icon--code">&lt;/&gt;</span>';
-    else visual = `<span class="macos27-file-icon macos27-file-icon--doc">${name.split('.').pop().slice(0,3).toUpperCase()}</span>`;
-    const appAttr = type.startsWith('app:') ? ` data-macos-app="${type.slice(4)}"` : '';
-    return `<button class="macos27-file"${appAttr} data-quicklook-name="${name}" data-quicklook-meta="${meta}" data-quicklook-type="${type}"><span class="macos27-file-visual">${visual}</span><b>${name}</b><small>${date}</small><em>${meta}</em></button>`;
-  }).join('');
-}
-
-function finderWindow() {
-  const sidebar = [
-    ['airdrop', 'AirDrop', '◌'], ['recents', '最近使用', '◷'], ['applications', '应用程序', 'A'],
-    ['desktop', '桌面', '▣'], ['documents', '文稿', '▤'], ['downloads', '下载', '↓'],
-  ].map(([id, label, glyph], index) => `<button class="macos27-sidebar-item${index === 1 ? ' is-active' : ''}" data-finder-section="${id}"><span>${glyph}</span><b>${label}</b></button>`).join('');
-
-  return `<section class="macos27-window macos27-window--finder is-front" data-macos-window="finder" aria-label="Finder 窗口">
-    <div class="macos27-window-toolbar" data-macos-drag-handle>
-      ${trafficLights()}
-      <div class="macos27-toolbar-leading">
-        ${toolbarButton('显示或隐藏侧边栏', icon.sidebar(16), 'data-finder-sidebar-toggle')}
-        <span class="macos27-toolbar-pair">${toolbarButton('后退', icon.back(16))}${toolbarButton('前进', icon.forward(16))}</span>
-      </div>
-      <div class="macos27-window-title" data-window-title>最近使用</div>
-      <div class="macos27-toolbar-trailing">
-        <span class="macos27-toolbar-pair">${toolbarButton('图标视图', icon.grid(16), 'data-finder-view="grid"')}${toolbarButton('列表视图', icon.list(16), 'data-finder-view="list"')}</span>
-        ${toolbarButton('搜索', icon.search(16), 'data-macos-spotlight-open')}
-      </div>
-    </div>
-    <div class="macos27-window-content macos27-finder-body">
-      <aside class="macos27-finder-sidebar">
-        <span class="macos27-sidebar-caption">个人收藏</span>${sidebar}
-        <span class="macos27-sidebar-caption">iCloud</span>
-        <button class="macos27-sidebar-item"><span>◇</span><b>iCloud Drive</b></button>
-        <span class="macos27-sidebar-caption">位置</span>
-        <button class="macos27-sidebar-item"><span>▰</span><b>Viudira</b></button>
-      </aside>
-      <div class="macos27-finder-content">
-        <div class="macos27-finder-head"><div><span data-finder-heading>最近使用</span><b data-finder-subheading>过去 7 天</b></div><span data-finder-count>6 个项目</span></div>
-        <div class="macos27-file-grid" data-finder-grid>${finderCards()}</div>
-        <div class="macos27-finder-status"><span data-finder-status>6 个项目</span><span>iCloud 已同步</span></div>
-      </div>
-    </div>
-  </section>`;
-}
-
-function safariWindow() {
-  return `<section class="macos27-window macos27-window--safari is-hidden" data-macos-window="safari" aria-label="Safari 窗口">
-    <div class="macos27-window-toolbar macos27-safari-toolbar" data-macos-drag-handle>
-      ${trafficLights()}
-      <div class="macos27-toolbar-leading"><span class="macos27-toolbar-pair">${toolbarButton('后退', icon.back(16), 'data-safari-back')}${toolbarButton('前进', icon.forward(16))}</span></div>
-      <form class="macos27-address-field liquid-glass" data-safari-form data-glass-preset="macos-toolbar" data-glass-live="true" data-glass-keep-active="true">
-        ${icon.search(14)}<input data-safari-address value="viudiratech.local" aria-label="地址与搜索" autocomplete="off"><span>⟳</span>
-      </form>
-      <div class="macos27-toolbar-trailing">${toolbarButton('分享', icon.share(16))}${toolbarButton('新建标签页', icon.plus(16), 'data-safari-new-tab')}</div>
-    </div>
-    <div class="macos27-safari-tabs"><button class="is-active">ViudiraTech Start</button><button>Liquid Glass</button><span></span></div>
-    <div class="macos27-window-content macos27-safari-page" data-safari-page>
-      <div class="macos27-safari-hero"><small>Safari</small><h2>起始页</h2><p>在模拟桌面里浏览本地页面，不会离开这个彩蛋。</p></div>
-      <div class="macos27-safari-favorites">
-        <button data-safari-site="viudiratech">${appGlyph('finder')}<b>ViudiraTech</b><small>社区主页</small></button>
-        <button data-safari-site="github"><span class="macos27-site-tile">GH</span><b>GitHub</b><small>代码托管</small></button>
-        <button data-safari-site="docs"><span class="macos27-site-tile is-docs">⌘</span><b>开发文档</b><small>本地演示</small></button>
-        <button data-safari-site="glass"><span class="macos27-site-tile is-glass">◌</span><b>Liquid Glass</b><small>设计概览</small></button>
-      </div>
-      <section class="macos27-safari-card"><div><small>隐私报告</small><strong>Safari 已阻止 18 个跟踪器</strong></div><span>18</span></section>
-    </div>
-  </section>`;
-}
-
-function notesWindow() {
-  return `<section class="macos27-window macos27-window--notes is-hidden" data-macos-window="notes" aria-label="备忘录窗口">
-    <div class="macos27-window-toolbar" data-macos-drag-handle>
-      ${trafficLights()}<div class="macos27-toolbar-leading">${toolbarButton('显示文件夹', icon.sidebar(16))}</div>
-      <div class="macos27-window-title">备忘录</div>
-      <div class="macos27-toolbar-trailing">${toolbarButton('新建备忘录', icon.plus(16), 'data-note-new')}${toolbarButton('搜索', icon.search(16))}</div>
-    </div>
-    <div class="macos27-window-content macos27-notes-body">
-      <aside class="macos27-notes-list"><h3>备忘录</h3><button class="is-active"><b>ViudiraTech 网站</b><small>今天</small><span>继续完善 macOS 27 彩蛋…</span></button><button><b>Uinxed-Agent</b><small>昨天</small><span>Go TUI、性能、交互</span></button><button><b>待办</b><small>星期五</small><span>检查 GitHub Pages</span></button></aside>
-      <article class="macos27-note-editor"><div class="macos27-note-date">2026年8月16日 15:15</div><input data-note-title value="ViudiraTech 网站" aria-label="备忘录标题"><textarea data-note-body aria-label="备忘录正文">继续完善 macOS 27 Golden Gate 彩蛋。\n\n• Finder / Safari / 终端 / 系统设置\n• 更真实的 Liquid Glass\n• 完整窗口管理\n• 控制中心、聚焦、通知中心\n\n这份内容会保存在浏览器 localStorage 中。</textarea></article>
-    </div>
-  </section>`;
-}
-
-function terminalWindow() {
-  return `<section class="macos27-window macos27-window--terminal is-hidden" data-macos-window="terminal" aria-label="终端窗口">
-    <div class="macos27-window-toolbar macos27-terminal-toolbar" data-macos-drag-handle>
-      ${trafficLights()}<div></div><div class="macos27-window-title">jitianyu — zsh — 80×24</div><div></div>
-    </div>
-    <div class="macos27-window-content macos27-terminal-body" data-terminal-output>
-      <div class="macos27-terminal-line is-muted">Last login: Sun Aug 16 15:14:02 on ttys001</div>
-      <div class="macos27-terminal-line"><span class="is-green">jitianyu@Viudira-Mac</span> <span class="is-blue">~</span> % <span>uname -a</span></div>
-      <div class="macos27-terminal-line">Darwin Viudira-Mac 27.0.0 GoldenGate arm64</div>
-    </div>
-    <form class="macos27-terminal-input" data-terminal-form><span><b>jitianyu@Viudira-Mac</b> ~ %</span><input data-terminal-input aria-label="终端命令" autocomplete="off" spellcheck="false"></form>
-  </section>`;
-}
-
-function messagesWindow() {
-  return `<section class="macos27-window macos27-window--messages is-hidden" data-macos-window="messages" aria-label="信息窗口">
-    <div class="macos27-window-toolbar" data-macos-drag-handle>${trafficLights()}<div class="macos27-toolbar-leading">${toolbarButton('新信息', icon.plus(16))}</div><div class="macos27-window-title">信息</div><div class="macos27-toolbar-trailing">${toolbarButton('搜索', icon.search(16))}</div></div>
-    <div class="macos27-window-content macos27-messages-body"><aside><h3>信息</h3><button class="is-active"><span>V</span><div><b>ViudiraTech</b><small>15:12</small><p>macOS 27 模拟器继续扩充中</p></div></button><button><span>U</span><div><b>Uinxed</b><small>昨天</small><p>构建通过</p></div></button></aside><main><header><span>V</span><b>ViudiraTech</b></header><div class="macos27-chat"><p class="is-them">新的桌面模拟器看起来怎么样？</p><p class="is-me">这次不再是空壳了。</p><p class="is-me">Finder、Safari、Terminal、Settings、Spotlight 都能用了。</p></div><div class="macos27-message-composer liquid-glass" data-glass-preset="macos-toolbar" data-glass-live="true"><input placeholder="iMessage" aria-label="信息">${macButton({label:'↑',className:'macos27-toolbar-button macos27-message-send',preset:'macos-clear-control',ariaLabel:'发送'})}</div></main></div>
-  </section>`;
-}
-
-function calendarWindow() {
-  const days = Array.from({ length: 35 }, (_, i) => {
-    const n = i - 4;
-    if (n < 1 || n > 31) return '<span class="is-outside"></span>';
-    return `<button class="${n === 16 ? 'is-today' : ''}">${n}${n === 18 ? '<i></i>' : ''}</button>`;
-  }).join('');
-  return `<section class="macos27-window macos27-window--calendar is-hidden" data-macos-window="calendar" aria-label="日历窗口">
-    <div class="macos27-window-toolbar" data-macos-drag-handle>${trafficLights()}<div class="macos27-toolbar-leading">${macButton({ label: '今天', className: 'macos27-toolbar-text-button' })}</div><div class="macos27-window-title">2026年8月</div><div class="macos27-toolbar-trailing">${toolbarButton('新建日程', icon.plus(16))}${toolbarButton('搜索', icon.search(16))}</div></div>
-    <div class="macos27-window-content macos27-calendar-body"><aside><h3>日历</h3><label><i class="is-blue"></i>工作</label><label><i class="is-orange"></i>个人</label><label><i class="is-green"></i>ViudiraTech</label></aside><main><div class="macos27-weekdays"><span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span></div><div class="macos27-month-grid">${days}</div></main></div>
-  </section>`;
-}
-
-function settingRow(title, sub, control) {
-  return `<div class="macos27-setting-row"><div><b>${title}</b><small>${sub}</small></div>${control}</div>`;
-}
-
-function settingsPanel(section = 'appearance') {
-  if (section === 'desktop') return `<div class="macos27-settings-title"><h2>桌面与 Dock</h2><p>调整 Dock、桌面项目和窗口行为</p></div>
-    <section class="macos27-settings-card macos27-settings-card--rows">
-      ${settingRow('Dock 大小', '调整 Dock 图标尺寸', macSlider({ value: 62, min: 44, max: 76, ariaLabel: 'Dock 大小', setting: 'dockSize' }))}
-      ${settingRow('放大', '将指针移到 Dock 图标上时放大', macToggle({ checked: true, ariaLabel: 'Dock 放大', setting: 'dockMagnify' }))}
-      ${settingRow('自动隐藏和显示 Dock', '靠近屏幕底部时显示 Dock', macToggle({ checked: false, ariaLabel: '自动隐藏 Dock', setting: 'dockAutohide' }))}
-      ${settingRow('点按墙纸显示桌面', '隐藏窗口以查看桌面', macToggle({ checked: true, ariaLabel: '点按墙纸显示桌面', setting: 'clickWallpaper' }))}
-    </section>`;
-  if (section === 'display') return `<div class="macos27-settings-title"><h2>显示器</h2><p>内建显示器</p></div>
-    <section class="macos27-display-preview"><div><span>Viudira Display</span></div></section>
-    <section class="macos27-settings-card macos27-settings-card--rows">
-      ${settingRow('亮度', '根据环境自动调节', macSlider({ value: 72, min: 0, max: 100, ariaLabel: '亮度', setting: 'displayBrightness' }))}
-      ${settingRow('原彩显示', '让颜色适应环境光线', macToggle({ checked: true, ariaLabel: '原彩显示', setting: 'trueTone' }))}
-    </section>`;
-  if (section === 'wallpaper') return `<div class="macos27-settings-title"><h2>墙纸</h2><p>Golden Gate 动态配色</p></div>
-    <section class="macos27-wallpaper-choices"><button class="is-selected" data-wallpaper="golden"><i class="is-golden"></i><b>Golden Gate</b></button><button data-wallpaper="ocean"><i class="is-ocean"></i><b>Pacific</b></button><button data-wallpaper="dusk"><i class="is-dusk"></i><b>Dusk</b></button><button data-wallpaper="mono"><i class="is-mono"></i><b>Graphite</b></button></section>`;
-  if (section === 'accessibility') return `<div class="macos27-settings-title"><h2>辅助功能</h2><p>显示与动态效果</p></div>
-    <section class="macos27-settings-card macos27-settings-card--rows">
-      ${settingRow('减少透明度', '以更高不透明度显示半透明区域', macToggle({ checked: false, ariaLabel: '减少透明度', setting: 'reduceTransparency' }))}
-      ${settingRow('提高对比度', '增强控件和窗口边界', macToggle({ checked: false, ariaLabel: '提高对比度', setting: 'macosContrast' }))}
-      ${settingRow('减少动态效果', '减少窗口与界面动画', macToggle({ checked: false, ariaLabel: '减少动态效果', setting: 'reduceMotion' }))}
-    </section>`;
-  return `<div class="macos27-settings-title"><h2>外观</h2><p>macOS 27 Golden Gate</p></div>
-    <section class="macos27-settings-card"><div class="macos27-appearance-options"><button class="is-selected" data-appearance="auto"><span class="macos27-appearance-preview is-auto"></span><b>自动</b></button><button data-appearance="light"><span class="macos27-appearance-preview is-light"></span><b>浅色</b></button><button data-appearance="dark"><span class="macos27-appearance-preview is-dark"></span><b>深色</b></button></div></section>
-    <section class="macos27-settings-card macos27-settings-card--rows">
-      ${settingRow('Liquid Glass', '从超清透到完整色调', macSlider({ value: 52, min: 0, max: 100, ariaLabel: 'Liquid Glass 透明度', setting: 'macosGlass' }))}
-      ${settingRow('显示边框', '增强窗口和控件边缘', macToggle({ checked: false, ariaLabel: '显示边框', setting: 'macosBorders' }))}
-    </section>`;
-}
-
-function settingsWindow() {
-  const nav = [
-    ['appearance', '外观', 'appearance'], ['wallpaper', '墙纸', 'wallpaper'], ['display', '显示器', 'display'], ['desktop', '桌面与 Dock', 'desktop'], ['accessibility', '辅助功能', 'access'],
-  ].map(([id, label, cls], index) => `<button class="${index === 0 ? 'is-active' : ''}" data-settings-section="${id}"><i class="macos27-setting-icon macos27-setting-icon--${cls}"></i><span>${label}</span></button>`).join('');
-  return `<section class="macos27-window macos27-window--settings is-hidden" data-macos-window="settings" aria-label="系统设置窗口">
-    <div class="macos27-window-toolbar" data-macos-drag-handle>${trafficLights()}<div></div><div class="macos27-window-title">系统设置</div><div class="macos27-toolbar-trailing">${toolbarButton('搜索设置', icon.search(16), 'data-settings-search')}</div></div>
-    <div class="macos27-window-content macos27-settings-body">
-      <aside class="macos27-settings-sidebar"><div class="macos27-settings-profile"><span>V</span><div><b>Viudira</b><small>Apple Account</small></div></div><div class="macos27-settings-nav">${nav}</div></aside>
-      <div class="macos27-settings-content" data-settings-content>${settingsPanel()}</div>
-    </div>
-  </section>`;
-}
-
-function controlCenter() {
-  return `<aside class="macos27-control-center liquid-glass" data-macos-control-center data-glass-preset="macos-popover" data-glass-live="true" data-glass-keep-active="true" aria-hidden="true">
-    <div class="macos27-cc-primary">
-      <section class="macos27-cc-network">
-        ${macButton({label:`<span class="macos27-cc-icon">${icon.wifi(18)}</span><p><b>Wi‑Fi</b><small>Viudira 5G</small></p><i>${icon.chevron(12)}</i>`,className:'macos27-cc-connect macos27-cc-connect-shared is-active',preset:'macos-clear-control',attributes:'data-cc-tile="wifi"'})}
-        ${macButton({label:`<span class="macos27-cc-icon">${icon.bluetooth(17)}</span><p><b>蓝牙</b><small>开启</small></p><i>${icon.chevron(12)}</i>`,className:'macos27-cc-connect macos27-cc-connect-shared is-active',preset:'macos-clear-control',attributes:'data-cc-tile="bluetooth"'})}
-        ${macButton({label:`<span class="macos27-cc-icon">◌</span><p><b>AirDrop</b><small>仅限联系人</small></p><i>${icon.chevron(12)}</i>`,className:'macos27-cc-connect macos27-cc-connect-shared',preset:'macos-clear-control',attributes:'data-cc-tile="airdrop"'})}
-      </section>
-      <div class="macos27-cc-secondary">
-        ${macButton({label:`<span class="macos27-cc-icon">${icon.moon(17)}</span><p><b>专注模式</b><small>关闭</small></p>`,className:'macos27-cc-connect macos27-cc-connect-shared macos27-cc-square',preset:'macos-clear-control',attributes:'data-cc-tile="focus"'})}
-        ${macButton({label:`<span class="macos27-cc-icon">${icon.mirror(17)}</span><p><b>屏幕镜像</b><small>关闭</small></p>`,className:'macos27-cc-connect macos27-cc-connect-shared macos27-cc-square',preset:'macos-clear-control',attributes:'data-toast="屏幕镜像"'})}
-      </div>
-    </div>
-    <div class="macos27-cc-now-playing"><span class="macos27-now-art">V</span><div><b>Night Flight</b><small>Viudira Mix</small></div>${macButton({label:'▶',className:'macos27-toolbar-button',preset:'macos-clear-control',ariaLabel:'播放'})}</div>
-    <div class="macos27-cc-slider"><span><b>显示器</b><small>72%</small></span>${macSlider({ value: 72, ariaLabel: '显示器亮度', setting: 'ccBrightness' })}</div>
-    <div class="macos27-cc-slider"><span><b>声音</b><small>42%</small></span>${macSlider({ value: 42, ariaLabel: '声音', setting: 'ccVolume' })}</div>
-  </aside>`;
-}
-
-function systemMenu() {
-  return `<div class="macos27-system-menu liquid-glass" data-macos-system-popover data-glass-preset="macos-popover" data-glass-live="true" data-glass-keep-active="true" aria-hidden="true">
-    <strong>Viudira macOS 27</strong>${macButton({label:'关于本模拟器',className:'macos27-system-menu-item',preset:'macos-clear-control',attributes:'data-toast="这是一个网站内的交互式模拟器"'})}<hr/>${macButton({label:'系统设置…',className:'macos27-system-menu-item',preset:'macos-clear-control',attributes:'data-macos-open-settings'})}${macButton({label:'Spotlight…',className:'macos27-system-menu-item',preset:'macos-clear-control',attributes:'data-macos-spotlight-open'})}<hr/>${macButton({label:'锁定屏幕',className:'macos27-system-menu-item',preset:'macos-clear-control',attributes:'data-toast="已模拟锁定"'})}${macButton({label:'退出到 ViudiraTech',className:'macos27-system-menu-item',preset:'macos-clear-control',attributes:'data-macos-exit'})}
-  </div>`;
-}
-
-function spotlight() {
-  return `<section class="macos27-spotlight liquid-glass" data-macos-spotlight data-glass-preset="macos-popover" data-glass-live="true" data-glass-keep-active="true" aria-hidden="true">
-    <div class="macos27-spotlight-input">${icon.search(23)}<input data-spotlight-input placeholder="Spotlight 搜索" aria-label="Spotlight 搜索" autocomplete="off"><kbd>esc</kbd></div>
-    <div class="macos27-spotlight-results" data-spotlight-results></div>
-  </section>`;
-}
-
-function notifications() {
-  return `<aside class="macos27-notifications" data-macos-notifications aria-hidden="true">
-    <section class="macos27-widget macos27-widget--date"><small>星期日</small><strong>16</strong><span>八月</span></section>
-    <section class="macos27-widget macos27-widget--weather"><div><small>天津</small><strong>30°</strong><span>晴朗</span></div><b>☀</b></section>
-    <section class="macos27-notification liquid-glass" data-glass-preset="macos-popover" data-glass-live="true"><span class="macos27-notification-icon">V</span><div><b>ViudiraTech</b><small>现在</small><p>macOS 27 模拟桌面已扩充。</p></div></section>
-    <section class="macos27-notification liquid-glass" data-glass-preset="macos-popover" data-glass-live="true"><span class="macos27-notification-icon is-blue">G</span><div><b>Git</b><small>12 分钟前</small><p>工作区检查通过。</p></div></section>
-  </aside>`;
-}
-
-function launchpad() {
-  return `<div class="macos27-launchpad" data-macos-launchpad aria-hidden="true">
-    <div class="macos27-launchpad-search liquid-glass" data-glass-preset="macos-toolbar" data-glass-live="true">${icon.search(16)}<input placeholder="搜索应用" data-launchpad-search aria-label="搜索应用"></div>
-    <div class="macos27-launchpad-grid">${Object.entries(apps).filter(([key]) => key !== 'launchpad').map(([key, app]) => `<button data-macos-app="${key}" data-app-label="${app.label}">${appGlyph(key)}<span>${app.label}</span></button>`).join('')}</div>
-  </div>`;
-}
-
-function desktopWidgets() {
-  return `<aside class="macos27-desktop-widgets" aria-label="桌面小组件">
-    <section class="macos27-desktop-widget macos27-desktop-widget--clock liquid-glass" data-glass-preset="macos-popover" data-glass-live="true" data-glass-keep-active="true">
-      <small>天津</small><strong data-macos-widget-time>20:26</strong><span>星期日 · 8月16日</span>
-    </section>
-    <section class="macos27-desktop-widget macos27-desktop-widget--activity liquid-glass" data-glass-preset="macos-toolbar" data-glass-live="true" data-glass-keep-active="true">
-      <div><b>ViudiraTech</b><small>工作区</small></div><span>7 个窗口</span><i></i>
-    </section>
-  </aside>`;
-}
-
-function missionControl() {
-  const cards = Object.entries(apps).filter(([key]) => key !== 'launchpad').map(([key, app]) =>
-    `<button class="macos27-mission-card" data-mission-window="${key}"><span class="macos27-mission-preview macos27-mission-preview--${key}">${appGlyph(key)}<i></i></span><b>${app.label}</b></button>`
-  ).join('');
-  return `<section class="macos27-mission-control" data-macos-mission aria-hidden="true">
-    <div class="macos27-mission-spaces">
-      <button class="is-active"><span></span><b>桌面 1</b></button>
-      <button data-toast="已创建新的桌面空间"><span class="is-add">＋</span><b>新建桌面</b></button>
-    </div>
-    <div class="macos27-mission-grid">${cards}</div>
-    <div class="macos27-mission-hint">按 Esc 或再次按 Control + ↑ 返回</div>
-  </section>`;
-}
-
-function quickLook() {
-  return `<section class="macos27-quicklook liquid-glass" data-macos-quicklook data-glass-preset="macos-popover" data-glass-live="true" aria-hidden="true">
-    <header><span data-quicklook-title>快速查看</span>${macButton({label:'×',className:'macos27-toolbar-button macos27-quicklook-control',preset:'macos-clear-control',attributes:'data-quicklook-close',ariaLabel:'关闭快速查看'})}</header>
-    <div class="macos27-quicklook-preview" data-quicklook-preview>
-      <span class="macos27-quicklook-glyph">DOC</span>
-      <div><b data-quicklook-name>README.md</b><small data-quicklook-meta>Markdown</small></div>
-    </div>
-    <footer><span>空格键关闭</span>${macButton({label:'共享',className:'macos27-quicklook-control',preset:'macos-clear-control',attributes:'data-toast="已模拟共享"'})}</footer>
-  </section>`;
-}
-
-function promoteMacSystemGlass(root) {
-  const rules = [
-    // Only the main window toolbar owns a live lens. Sidebars/status/composers
-    // sit on the same glass visual system but use a surface-only material,
-    // avoiding 4-6 simultaneous backdrop SVG filters per open window.
-    ['.macos27-window-toolbar:not(.macos27-terminal-toolbar)', 'macos-toolbar', true],
-    ['.macos27-finder-sidebar', 'macos-toolbar', false],
-    ['.macos27-finder-status', 'macos-clear-control', false],
-    ['.macos27-safari-tabs', 'macos-clear-control', false],
-    ['.macos27-notes-list', 'macos-toolbar', false],
-    ['.macos27-messages-body>aside', 'macos-toolbar', false],
-    ['.macos27-calendar-body>aside', 'macos-toolbar', false],
-    ['.macos27-settings-sidebar', 'macos-toolbar', false],
-    ['.macos27-message-composer', 'macos-control', false],
-    ['.macos27-launchpad-search', 'macos-toolbar', false],
-  ];
-  for (const [selector, preset, liveLens] of rules) {
-    root.querySelectorAll(selector).forEach((element) => {
-      element.classList.add('liquid-glass', 'macos27-system-glass');
-      element.dataset.glassPreset = preset;
-      element.dataset.glassLive = 'true';
-      if (!liveLens) element.dataset.glassSurfaceOnly = 'true';
-      if (!element.closest('[data-macos-window].is-hidden')) activateLiquidGlassElement(element);
-    });
-  }
+/* Desktop shell ----------------------------------------------------------- */
+function monthWidget() {
+  const now = new Date();
+  return `<div class="mac-widget mac-widget--month os-glass"><b>${now.getMonth() + 1}月</b><div class="mac-month">${weekdays.map((d) => `<small>${d}</small>`).join('')}${monthCells(now.getFullYear(), now.getMonth()).slice(0, 35).map((c) => `<span class="${c.today ? 'is-today' : ''}${c.inside ? '' : ' is-out'}">${c.day}</span>`).join('')}</div></div>`;
 }
 
 export function macos27Simulator() {
-  return `<section class="macos27-sim" data-macos27-sim aria-label="macOS 27 Golden Gate 模拟桌面">
-    <div class="macos27-wallpaper" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <header class="macos27-menubar liquid-glass" data-glass-preset="macos-menubar" data-glass-live="true" data-glass-keep-active="true">
-      <div class="macos27-menubar__left">${macButton({label:'<span>V</span>',className:'macos27-menu-mark macos27-menubar-icon',preset:'macos-clear-control',attributes:'data-macos-system-menu',ariaLabel:'系统菜单'})}<b data-macos-active-app>Finder</b>${['文件','编辑','显示','前往','窗口','帮助'].map((label)=>macButton({label,className:'macos27-menubar-control',preset:'macos-clear-control',attributes:`data-menu-label="${label}"`})).join('')}</div>
-      <div class="macos27-menubar__right"><span class="macos27-status-glyph">${icon.battery(19)}</span><span class="macos27-status-glyph">${icon.wifi(18)}</span>${macButton({label:icon.control(18),className:'macos27-status-button macos27-menubar-icon',preset:'macos-clear-control',attributes:'data-macos-cc-toggle',ariaLabel:'控制中心'})}${macButton({label:icon.search(17),className:'macos27-status-button macos27-menubar-icon',preset:'macos-clear-control',attributes:'data-macos-spotlight-open',ariaLabel:'聚焦搜索'})}${macButton({label:'<time data-macos-clock></time>',className:'macos27-clock-button macos27-menubar-control',preset:'macos-clear-control',attributes:'data-macos-notifications-toggle',ariaLabel:'通知中心'})}</div>
-    </header>
-
-    ${systemMenu()}
-    ${controlCenter()}
-    ${spotlight()}
-    ${notifications()}
-
-    <div class="macos27-app-menu liquid-glass" data-macos-app-menu data-glass-preset="macos-popover" data-glass-live="true" data-glass-keep-active="true" aria-hidden="true"></div>
-
-    ${desktopWidgets()}
-    <div class="macos27-desktop-icons" aria-label="桌面项目">
-      <button data-macos-app="settings"><span class="macos27-desktop-icon macos27-desktop-icon--settings">${icon.gear(30)}</span><b>系统设置</b></button>
-      <button data-macos-app="finder"><span class="macos27-desktop-icon macos27-desktop-icon--disk">V</span><b>Viudira</b></button>
-      <button data-macos-app="notes"><span class="macos27-desktop-icon macos27-desktop-icon--file">TXT</span><b>notes</b></button>
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const ticks = Array.from({ length: 12 }, (_, i) => `<i style="--r:${i * 30}deg"></i>`).join('');
+  return `<section class="macos27-sim" data-macos27-sim data-appearance="${dark ? 'dark' : 'light'}" aria-label="macOS 27 模拟器">
+    <div class="mac-wall" data-wall><img class="is-light" src="${picture('mac-light')}" alt="" draggable="false" /><img class="is-dark" src="${picture('mac-dark')}" alt="" draggable="false" /></div>
+    <div class="mac-desk" data-desk>
+      <div class="mac-widgets">
+        <div class="mac-widget mac-widget--clock os-glass"><div class="mac-dial">${ticks}<b data-hand="h"></b><b data-hand="m"></b><b data-hand="s"></b></div></div>
+        <div class="mac-widget mac-widget--weather os-glass"><span>${weather.city}</span><strong>${weather.now}°</strong>${symbol('sun', 17)}<small>${weather.text}<br />最高 ${weather.high}° 最低 ${weather.low}°</small></div>
+        ${monthWidget()}
+      </div>
+      <div class="mac-desk__files" data-desk-files></div>
+      <div class="mac-marquee" data-marquee hidden></div>
     </div>
-
-    ${finderWindow()}
-    ${safariWindow()}
-    ${notesWindow()}
-    ${terminalWindow()}
-    ${messagesWindow()}
-    ${calendarWindow()}
-    ${settingsWindow()}
-    ${launchpad()}
-    ${missionControl()}
-    ${quickLook()}
-
-    <nav class="macos27-dock liquid-glass" data-glass-preset="macos-dock" data-glass-live="true" data-glass-keep-active="true" aria-label="Dock">
-      ${dockButton('finder', 'Finder')}${dockButton('launchpad', '启动台')}${dockButton('safari', 'Safari')}${dockButton('messages', '信息')}${dockButton('calendar', '日历')}${dockButton('notes', '备忘录')}${dockButton('terminal', '终端')}<span class="macos27-dock-separator" aria-hidden="true"></span>${dockButton('settings', '系统设置')}
+    <div class="mac-windows" data-windows></div>
+    <div class="mac-snap os-glass" data-snap></div>
+    <header class="mac-menubar" data-menubar>
+      <button class="mac-menubar__item is-logo" type="button" data-menu="logo" aria-label="系统菜单">${symbol('logo', 17)}</button>
+      <button class="mac-menubar__item is-app" type="button" data-menu="app" data-menu-app>访达</button>
+      ${['文件', '编辑', '显示', '前往', '窗口', '帮助'].map((label) => `<button class="mac-menubar__item" type="button" data-menu="${label}">${label}</button>`).join('')}
+      <span class="mac-menubar__gap"></span>
+      <span class="mac-menubar__item is-status" aria-label="电池 87%">${symbol('battery', 12)}</span>
+      <button class="mac-menubar__item is-status" type="button" data-status="wifi" aria-label="无线局域网">${symbol('wifi', 13)}</button>
+      <button class="mac-menubar__item is-status" type="button" data-status="spotlight" aria-label="聚焦">${symbol('search', 15)}</button>
+      <button class="mac-menubar__item is-status" type="button" data-status="control" aria-label="控制中心">${symbol('controls', 16)}</button>
+      <button class="mac-menubar__item" type="button" data-status="notifications" data-clock aria-label="通知中心"></button>
+    </header>
+    <nav class="mac-dock" data-dock aria-label="程序坞">
+      <span class="mac-dock__glass liquid-glass" data-dock-glass data-glass-preset="macos-dock" data-glass-live="true" data-glass-keep-active="true" aria-hidden="true"></span>
+      ${DOCK_APPS.map((id) => `<button class="mac-dock__item" type="button" data-dock-app="${id}" aria-label="${LABELS[id]}">${appIcon(id)}<i></i></button>`).join('')}
+      <span class="mac-dock__rule" data-dock-rule aria-hidden="true"></span>
+      <button class="mac-dock__item" type="button" data-dock-app="trash" aria-label="废纸篓">${appIcon('trash')}<i></i></button>
+      <span class="mac-dock__tip os-glass" data-dock-tip aria-hidden="true"></span>
     </nav>
+    <div class="mac-layer" data-layer></div>
+    <div class="mac-brightness" data-brightness aria-hidden="true"></div>
+    <div class="mac-cover" data-cover hidden></div>
   </section>`;
 }
 
-let frontZ = 45;
-
-function appLabel(name) { return apps[name]?.label || name || 'Finder'; }
-
-function setActiveApp(root, name) {
-  const active = root.querySelector('[data-macos-active-app]');
-  if (active) active.textContent = appLabel(name);
-  root.dataset.activeApp = name;
-}
-
-function bringToFront(root, windowEl) {
-  if (!windowEl) return;
-  frontZ += 1;
-  root.querySelectorAll('[data-macos-window]').forEach((item) => item.classList.remove('is-front'));
-  windowEl.classList.add('is-front');
-  windowEl.style.zIndex = String(frontZ);
-  setActiveApp(root, windowEl.dataset.macosWindow);
-}
-
-function updateDockRunning(root) {
-  root.querySelectorAll('[data-macos-app]').forEach((button) => {
-    const name = button.dataset.macosApp;
-    const windowEl = root.querySelector(`[data-macos-window="${name}"]`);
-    if (!windowEl) return;
-    button.classList.toggle('is-running', !windowEl.classList.contains('is-hidden'));
-    button.classList.toggle('is-minimized', windowEl.classList.contains('is-minimized'));
-  });
-}
-
-function setWindowGlassActive(windowEl, active) {
-  windowEl?.querySelectorAll('.liquid-glass').forEach(active ? activateLiquidGlassElement : suspendLiquidGlassElement);
-}
-
-function openWindow(root, name) {
-  const windowEl = root.querySelector(`[data-macos-window="${name}"]`);
-  if (!windowEl) return false;
-  windowEl.classList.remove('is-hidden', 'is-minimized');
-  setWindowGlassActive(windowEl, true);
-  bringToFront(root, windowEl);
-  updateDockRunning(root);
-  return true;
-}
-
-function closeWindow(root, windowEl) {
-  windowEl.classList.add('is-hidden');
-  windowEl.classList.remove('is-minimized', 'is-maximized');
-  setWindowGlassActive(windowEl, false);
-  updateDockRunning(root);
-  const visible = [...root.querySelectorAll('[data-macos-window]:not(.is-hidden)')].sort((a, b) => (+b.style.zIndex || 0) - (+a.style.zIndex || 0));
-  setActiveApp(root, visible[0]?.dataset.macosWindow || 'Finder');
-}
-
-function minimizeWindow(root, windowEl) {
-  windowEl.classList.add('is-minimized');
-  window.setTimeout(() => { windowEl.classList.add('is-hidden'); setWindowGlassActive(windowEl, false); }, 210);
-  updateDockRunning(root);
-}
-
-function toggleZoom(windowEl) {
-  windowEl.classList.remove('is-snapped');
-  if (!windowEl.classList.contains('is-maximized')) {
-    const rect = windowEl.getBoundingClientRect();
-    windowEl.dataset.restoreGeometry = JSON.stringify({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-    windowEl.classList.add('is-maximized');
-    windowEl.style.left = '';
-    windowEl.style.top = '';
-    windowEl.style.width = '';
-    windowEl.style.height = '';
-    windowEl.style.transform = '';
-  } else {
-    windowEl.classList.remove('is-maximized');
-    try {
-      const g = JSON.parse(windowEl.dataset.restoreGeometry || '{}');
-      if (Number.isFinite(g.left)) windowEl.style.left = `${g.left}px`;
-      if (Number.isFinite(g.top)) windowEl.style.top = `${g.top}px`;
-      if (Number.isFinite(g.width)) windowEl.style.width = `${g.width}px`;
-      if (Number.isFinite(g.height)) windowEl.style.height = `${g.height}px`;
-    } catch {}
-  }
-}
-
-function bindWindowDrag(root, windowEl) {
-  const handle = windowEl.querySelector('[data-macos-drag-handle]');
-  if (!handle || handle.dataset.dragBound === '1') return;
-  handle.dataset.dragBound = '1';
-  let pointerId = null;
-  let startX = 0; let startY = 0; let startLeft = 0; let startTop = 0;
-
-  handle.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || event.target.closest('button,input,form,.macos27-address-field')) return;
-    if (windowEl.classList.contains('is-maximized') || innerWidth <= 780) return;
-    pointerId = event.pointerId;
-    const rect = windowEl.getBoundingClientRect();
-    startX = event.clientX; startY = event.clientY; startLeft = rect.left; startTop = rect.top;
-    windowEl.style.transform = 'none'; windowEl.style.left = `${rect.left}px`; windowEl.style.top = `${rect.top}px`;
-    bringToFront(root, windowEl); handle.setPointerCapture(pointerId); windowEl.classList.add('is-dragging');
-  });
-  handle.addEventListener('pointermove', (event) => {
-    if (event.pointerId !== pointerId) return;
-    const width = windowEl.offsetWidth; const height = windowEl.offsetHeight;
-    const x = Math.max(6, Math.min(innerWidth - width - 6, startLeft + event.clientX - startX));
-    const y = Math.max(34, Math.min(innerHeight - Math.min(height, 110), startTop + event.clientY - startY));
-    windowEl.style.left = `${x}px`; windowEl.style.top = `${y}px`;
-  });
-  const release = (event) => {
-    if (pointerId == null || (event?.pointerId != null && event.pointerId !== pointerId)) return;
-    pointerId = null; windowEl.classList.remove('is-dragging');
-  };
-  handle.addEventListener('pointerup', release); handle.addEventListener('pointercancel', release);
-  handle.addEventListener('dblclick', (event) => { if (!event.target.closest('button,input,form')) toggleZoom(windowEl); });
-  windowEl.addEventListener('pointerdown', () => bringToFront(root, windowEl));
-
-  windowEl.querySelectorAll('[data-window-action]').forEach((button) => button.addEventListener('click', (event) => {
-    event.stopPropagation();
-    const action = button.dataset.windowAction;
-    if (action === 'close') closeWindow(root, windowEl);
-    else if (action === 'minimize') minimizeWindow(root, windowEl);
-    else if (action === 'zoom') toggleZoom(windowEl);
-  }));
-}
-
-function showToast(root, text) {
-  root.dataset.toast = text;
-  clearTimeout(root._macosToastTimer);
-  root._macosToastTimer = setTimeout(() => { if (root.isConnected) delete root.dataset.toast; }, 1700);
-}
-
-function setOverlay(root, name, open) {
-  const target = root.querySelector(`[data-macos-${name}]`);
-  if (!target) return;
-  target.classList.toggle('is-open', open);
-  target.setAttribute('aria-hidden', String(!open));
-  if (target.classList.contains('liquid-glass')) {
-    if (open) activateLiquidGlassElement(target);
-    else suspendLiquidGlassElement(target);
-  }
-}
-
-function closeOverlays(root, except = '') {
-  ['control-center', 'system-popover', 'app-menu', 'spotlight', 'notifications'].forEach((name) => {
-    if (name !== except) setOverlay(root, name, false);
-  });
-  root.classList.remove('show-launchpad');
-}
-
-function bindFinder(root) {
-  const finder = root.querySelector('[data-macos-window="finder"]');
-  if (!finder) return;
-  const grid = finder.querySelector('[data-finder-grid]');
-  const heading = finder.querySelector('[data-finder-heading]');
-  const sub = finder.querySelector('[data-finder-subheading]');
-  const count = finder.querySelector('[data-finder-count]');
-  const status = finder.querySelector('[data-finder-status]');
-  const title = finder.querySelector('[data-window-title]');
-  const labels = { recents: '最近使用', applications: '应用程序', desktop: '桌面', documents: '文稿', downloads: '下载', airdrop: 'AirDrop' };
-  finder.querySelectorAll('[data-finder-section]').forEach((button) => button.addEventListener('click', () => {
-    const section = button.dataset.finderSection;
-    finder.querySelectorAll('[data-finder-section]').forEach((item) => item.classList.toggle('is-active', item === button));
-    const items = finderFiles[section] || finderFiles.recents;
-    grid.innerHTML = finderCards(section);
-    grid.classList.remove('is-list');
-    const label = labels[section] || 'Finder';
-    if (heading) heading.textContent = label; if (title) title.textContent = label;
-    if (sub) sub.textContent = section === 'airdrop' ? '附近设备' : section === 'applications' ? '本机应用' : '此 Mac';
-    if (count) count.textContent = `${items.length} 个项目`; if (status) status.textContent = `${items.length} 个项目`;
-    bindAppLaunchers(root, grid);
-  }));
-  finder.querySelector('[data-finder-sidebar-toggle]')?.addEventListener('click', () => finder.classList.toggle('sidebar-collapsed'));
-  finder.querySelectorAll('[data-finder-view]').forEach((button) => button.addEventListener('click', () => grid.classList.toggle('is-list', button.dataset.finderView === 'list')));
-  grid.addEventListener('click', (event) => {
-    const file = event.target.closest('.macos27-file');
-    if (!file) return;
-    grid.querySelectorAll('.macos27-file').forEach((item) => item.classList.toggle('is-selected', item === file));
-    root._macosSelectedFile = file;
-  });
-  grid.addEventListener('dblclick', (event) => {
-    const file = event.target.closest('.macos27-file');
-    if (!file || file.dataset.macosApp) return;
-    root._macosSelectedFile = file;
-    root._openQuickLook?.(file);
-  });
-}
-
-function safariPageMarkup(site) {
-  if (site === 'glass') return `<article class="macos27-browser-article"><small>Design System</small><h1>Liquid Glass</h1><p>控制和导航浮在内容之上。背景颜色会穿过材质，边缘出现轻微折射与高光；大面积正文仍保持标准材质。</p><div class="macos27-browser-glass-demo"><span class="liquid-glass" data-glass-preset="macos-popover" data-glass-live="true">Control</span><span class="liquid-glass" data-glass-preset="macos-toolbar" data-glass-live="true">Toolbar</span></div></article>`;
-  if (site === 'github') return `<article class="macos27-browser-article"><small>Code Hosting</small><h1>ViudiraTech / web</h1><p>本页是离线模拟内容。实际站点代码仍由 ViudiraTech SPA 提供。</p><pre>main\n├── src/components\n├── src/glass\n└── src/styles</pre></article>`;
-  if (site === 'docs') return `<article class="macos27-browser-article"><small>Developer</small><h1>Golden Gate UI Notes</h1><p>统一工具栏、edge-to-edge 侧边栏、圆润窗口和更高对比度的 Liquid Glass，是这个模拟器采用的核心设计语言。</p></article>`;
-  return `<article class="macos27-browser-article"><small>ViudiraTech</small><h1>Build strange things well.</h1><p>操作系统、内核、系统软件和开发者工具社区。</p><div class="macos27-browser-stats"><span><b>System</b><small>Kernel / Runtime</small></span><span><b>Tools</b><small>Agents / TUI</small></span><span><b>Open</b><small>Open source</small></span></div></article>`;
-}
-
-function bindSafari(root) {
-  const safari = root.querySelector('[data-macos-window="safari"]');
-  if (!safari) return;
-  const page = safari.querySelector('[data-safari-page]'); const address = safari.querySelector('[data-safari-address]');
-  const navigate = (site, label = '') => {
-    page.innerHTML = safariPageMarkup(site); address.value = label || `${site}.local`;
-    page.querySelectorAll('.liquid-glass').forEach((el) => activateLiquidGlassElement(el));
-  };
-  safari.querySelectorAll('[data-safari-site]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.safariSite)));
-  safari.querySelector('[data-safari-form]')?.addEventListener('submit', (event) => {
-    event.preventDefault(); const value = address.value.toLowerCase();
-    const site = value.includes('glass') ? 'glass' : value.includes('github') ? 'github' : value.includes('doc') ? 'docs' : 'viudiratech'; navigate(site, address.value);
-  });
-  safari.querySelector('[data-safari-new-tab]')?.addEventListener('click', () => { address.value = ''; address.focus(); });
-}
-
-function bindNotes(root) {
-  const title = root.querySelector('[data-note-title]'); const body = root.querySelector('[data-note-body]');
-  if (!title || !body) return;
-  title.value = localStorage.getItem('viudira.macos27.noteTitle') || title.value;
-  body.value = localStorage.getItem('viudira.macos27.noteBody') || body.value;
-  const save = () => { localStorage.setItem('viudira.macos27.noteTitle', title.value); localStorage.setItem('viudira.macos27.noteBody', body.value); };
-  title.addEventListener('input', save); body.addEventListener('input', save);
-  root.querySelector('[data-note-new]')?.addEventListener('click', () => { title.value = '新建备忘录'; body.value = ''; save(); body.focus(); });
-}
-
-function bindTerminal(root) {
-  const form = root.querySelector('[data-terminal-form]'); const input = root.querySelector('[data-terminal-input]'); const output = root.querySelector('[data-terminal-output]');
-  if (!form || !input || !output) return;
-  const append = (html, cls = '') => { const div = document.createElement('div'); div.className = `macos27-terminal-line ${cls}`.trim(); div.innerHTML = html; output.append(div); output.scrollTop = output.scrollHeight; };
-  const commands = {
-    help: () => '可用命令：help · ls · pwd · date · uname · clear · echo · open',
-    ls: () => 'Desktop&nbsp;&nbsp;Documents&nbsp;&nbsp;Downloads&nbsp;&nbsp;Projects&nbsp;&nbsp;README.md',
-    pwd: () => '/Users/jitianyu',
-    date: () => new Date().toString(),
-    uname: () => 'Darwin Viudira-Mac 27.0.0 GoldenGate arm64',
-  };
-  form.addEventListener('submit', (event) => {
-    event.preventDefault(); const raw = input.value.trim(); input.value = ''; if (!raw) return;
-    append(`<span class="is-green">jitianyu@Viudira-Mac</span> <span class="is-blue">~</span> % ${raw}`);
-    const [cmd, ...args] = raw.split(/\s+/);
-    if (cmd === 'clear') { output.innerHTML = ''; return; }
-    if (cmd === 'echo') { append(args.join(' ')); return; }
-    if (cmd === 'open') { const target = (args[0] || 'finder').toLowerCase(); const map = { finder: 'finder', safari: 'safari', notes: 'notes', settings: 'settings', calendar: 'calendar', messages: 'messages' }; if (map[target]) openWindow(root, map[target]); else append(`open: ${target}: 未找到应用`, 'is-error'); return; }
-    if (commands[cmd]) append(commands[cmd]()); else append(`zsh: command not found: ${cmd}`, 'is-error');
-  });
-}
-
-function bindSettings(root) {
-  const settings = root.querySelector('[data-macos-window="settings"]'); if (!settings) return;
-  const content = settings.querySelector('[data-settings-content]');
-  const rebindContent = () => { bindSystemControls(content); bindSettingsControls(root, content); };
-  settings.querySelectorAll('[data-settings-section]').forEach((button) => button.addEventListener('click', () => {
-    settings.querySelectorAll('[data-settings-section]').forEach((item) => item.classList.toggle('is-active', item === button));
-    content.querySelectorAll('[data-liquid-button]').forEach((el) => el._liquidButtonController?.destroy?.());
-    content.querySelectorAll('.liquid-glass').forEach((el) => deactivateLiquidGlassElement(el));
-    content.innerHTML = settingsPanel(button.dataset.settingsSection); rebindContent();
-  }));
-  rebindContent();
-}
-
-function bindSettingsControls(root, scope) {
-  scope.querySelector('[data-setting-slider="macosGlass"]')?.addEventListener('liquidslider:input', (event) => {
-    root._updateMacGlassLevel?.(Number(event.detail?.value ?? 52));
-  });
-  scope.querySelector('[data-setting-toggle="macosBorders"]')?.addEventListener('liquidtoggle:change', (event) => root.classList.toggle('show-borders', Boolean(event.detail?.checked)));
-  scope.querySelector('[data-setting-toggle="macosContrast"]')?.addEventListener('liquidtoggle:change', (event) => root.classList.toggle('high-contrast', Boolean(event.detail?.checked)));
-  scope.querySelector('[data-setting-toggle="reduceTransparency"]')?.addEventListener('liquidtoggle:change', (event) => root.classList.toggle('reduce-transparency', Boolean(event.detail?.checked)));
-  scope.querySelector('[data-setting-toggle="reduceMotion"]')?.addEventListener('liquidtoggle:change', (event) => root.classList.toggle('reduce-motion', Boolean(event.detail?.checked)));
-  scope.querySelector('[data-setting-toggle="dockMagnify"]')?.addEventListener('liquidtoggle:change', (event) => root.classList.toggle('dock-no-magnify', !event.detail?.checked));
-  scope.querySelector('[data-setting-toggle="dockAutohide"]')?.addEventListener('liquidtoggle:change', (event) => root.classList.toggle('dock-autohide', Boolean(event.detail?.checked)));
-  scope.querySelector('[data-setting-slider="dockSize"]')?.addEventListener('liquidslider:input', (event) => root.style.setProperty('--macos27-dock-size', `${Number(event.detail?.value ?? 62)}px`));
-  scope.querySelector('[data-setting-slider="displayBrightness"]')?.addEventListener('liquidslider:input', (event) => root.style.setProperty('--macos27-brightness', (0.55 + Number(event.detail?.value ?? 72) / 100 * 0.6).toFixed(2)));
-  scope.querySelectorAll('[data-appearance]').forEach((button) => button.addEventListener('click', () => {
-    scope.querySelectorAll('[data-appearance]').forEach((item) => item.classList.toggle('is-selected', item === button)); root.dataset.appearance = button.dataset.appearance;
-  }));
-  scope.querySelectorAll('[data-wallpaper]').forEach((button) => button.addEventListener('click', () => {
-    scope.querySelectorAll('[data-wallpaper]').forEach((item) => item.classList.toggle('is-selected', item === button)); root.dataset.wallpaper = button.dataset.wallpaper;
-  }));
-}
-
-function spotlightResults(query = '') {
-  const items = [
-    ...Object.entries(apps).filter(([key]) => key !== 'launchpad').map(([key, app]) => ({ type: 'app', key, label: app.label, meta: '应用程序' })),
-    { type: 'file', key: 'finder', label: 'README.md', meta: '文稿 · ViudiraTech' },
-    { type: 'file', key: 'finder', label: 'Uinxed-Agent', meta: '项目文件夹' },
-    { type: 'setting', key: 'settings', label: 'Liquid Glass', meta: '系统设置 · 外观' },
-  ];
-  const q = query.trim().toLowerCase();
-  return items.filter((item) => !q || `${item.label} ${item.meta}`.toLowerCase().includes(q)).slice(0, 7).map((item, index) => `<button class="${index === 0 ? 'is-selected' : ''}" data-spotlight-open="${item.key}"><span>${item.type === 'app' ? appGlyph(item.key) : icon.search(20)}</span><div><b>${item.label}</b><small>${item.meta}</small></div><kbd>↵</kbd></button>`).join('') || '<p class="macos27-spotlight-empty">没有找到结果</p>';
-}
-
-function bindSpotlight(root) {
-  const panel = root.querySelector('[data-macos-spotlight]'); const input = root.querySelector('[data-spotlight-input]'); const results = root.querySelector('[data-spotlight-results]'); if (!panel || !input || !results) return;
-  const render = () => { results.innerHTML = spotlightResults(input.value); results.querySelectorAll('[data-spotlight-open]').forEach((button) => button.addEventListener('click', () => { openWindow(root, button.dataset.spotlightOpen); setOverlay(root, 'spotlight', false); })); };
-  render(); input.addEventListener('input', render);
-  panel.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') { const selected = results.querySelector('.is-selected,[data-spotlight-open]'); if (selected) { openWindow(root, selected.dataset.spotlightOpen); setOverlay(root, 'spotlight', false); } }
-    if (event.key === 'Escape') setOverlay(root, 'spotlight', false);
-  });
-  root.querySelectorAll('[data-macos-spotlight-open]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); closeOverlays(root, 'spotlight'); setOverlay(root, 'spotlight', true); input.value = ''; render(); requestAnimationFrame(() => input.focus()); }));
-}
-
-function bindAppLaunchers(root, scope = root) {
-  scope.querySelectorAll('[data-macos-app]').forEach((button) => {
-    if (button.dataset.appBound === '1') return; button.dataset.appBound = '1';
-    button.addEventListener('click', () => {
-      const name = button.dataset.macosApp;
-      if (name === 'launchpad') { closeOverlays(root); root.classList.toggle('show-launchpad'); root.querySelector('[data-macos-launchpad]')?.setAttribute('aria-hidden', String(!root.classList.contains('show-launchpad'))); return; }
-      root.classList.remove('show-launchpad');
-      if (!openWindow(root, name)) showToast(root, `${appLabel(name)} · 演示 App`);
-    });
-  });
-}
-
-function bindMenuBar(root) {
-  const appMenu = root.querySelector('[data-macos-app-menu]');
-  const menuItems = {
-    文件: [['新建 Finder 窗口', 'finder'], ['新建 Safari 窗口', 'safari'], ['关闭窗口', 'close']],
-    编辑: [['撤销', 'toast'], ['拷贝', 'toast'], ['粘贴', 'toast']],
-    显示: [['显示启动台', 'launchpad'], ['显示 Spotlight', 'spotlight'], ['调度中心', 'mission'], ['显示桌面', 'desktop']],
-    前往: [['应用程序', 'finder'], ['文稿', 'finder'], ['下载', 'finder']],
-    窗口: [['最小化', 'minimize'], ['缩放', 'zoom'], ['调度中心', 'mission'], ['前置全部窗口', 'front']],
-    帮助: [['macOS 27 模拟器帮助', 'toast'], ['Liquid Glass 设计说明', 'safari']],
-  };
-  root.querySelectorAll('[data-menu-label]').forEach((button) => button.addEventListener('click', (event) => {
-    event.stopPropagation(); const label = button.dataset.menuLabel; closeOverlays(root, 'app-menu');
-    appMenu.innerHTML = (menuItems[label] || []).map(([text, action]) => macButton({ label:text, className:'macos27-system-menu-item', preset:'macos-clear-control', attributes:`data-menu-action="${action}"` })).join(''); bindSystemControls(appMenu);
-    const rect = button.getBoundingClientRect(); appMenu.style.left = `${Math.max(6, rect.left - 8)}px`; appMenu.style.top = '34px'; setOverlay(root, 'app-menu', true);
-    appMenu.querySelectorAll('[data-menu-action]').forEach((item) => item.addEventListener('click', () => {
-      const action = item.dataset.menuAction; const active = root.querySelector('[data-macos-window].is-front:not(.is-hidden)');
-      if (apps[action]) openWindow(root, action); else if (action === 'launchpad') root.classList.add('show-launchpad'); else if (action === 'spotlight') root.querySelector('[data-macos-spotlight-open]')?.click(); else if (action === 'close' && active) closeWindow(root, active); else if (action === 'minimize' && active) minimizeWindow(root, active); else if (action === 'zoom' && active) toggleZoom(active); else if (action === 'mission') root._toggleMissionControl?.(); else if (action === 'desktop') root.classList.toggle('show-desktop'); else showToast(root, `${label} · ${item.textContent}`); setOverlay(root, 'app-menu', false);
-    }));
-  }));
-}
-
+/* Behaviour --------------------------------------------------------------- */
 export function bindMacos27Simulator(root = document.querySelector('[data-macos27-sim]')) {
-  if (!root || root.dataset.macosBound === '1') return;
-  root.dataset.macosBound = '1';
-  // macOS 27 uses Liquid Glass across the whole system chrome: menu/Dock,
-  // titlebars, sidebars, status strips and transient surfaces. Window content
-  // itself stays readable standard material, matching Apple's control/content split.
-  promoteMacSystemGlass(root);
+  if (!root || root.dataset.bound === '1') return;
+  root.dataset.bound = '1';
   bindSystemControls(root);
   bindSystemGlassDynamics(root, { platform: 'macos' });
-  root.querySelectorAll('[data-macos-window]').forEach((windowEl) => bindWindowDrag(root, windowEl));
-  bindAppLaunchers(root); bindFinder(root); bindSafari(root); bindNotes(root); bindTerminal(root); bindSettings(root); bindSpotlight(root); bindMenuBar(root);
 
-  const mission = root.querySelector('[data-macos-mission]');
-  const quicklook = root.querySelector('[data-macos-quicklook]');
-  const setMissionOpen = (open) => {
-    root.classList.toggle('show-mission-control', open);
-    mission?.setAttribute('aria-hidden', String(!open));
-    if (open) closeOverlays(root);
+  const $ = (selector, scope = root) => scope.querySelector(selector);
+  const $$ = (selector, scope = root) => [...scope.querySelectorAll(selector)];
+  const life = new AbortController();
+  const { signal } = life;
+  const windowsEl = $('[data-windows]');
+  const layer = $('[data-layer]');
+  const dock = $('[data-dock]');
+  const wins = new Map();
+  const prefs = { wallpaper: 'bridge', accent: 0, glass: 45, brightness: 100, dockSize: 54, magnify: true, autohide: false };
+  const toggles = { wifi: true, bluetooth: true, airdrop: true, focus: false };
+  let zTop = 10;
+  let active = null;
+  let mission = false;
+  let panel = null;
+
+  const mount = (scope) => { bindSystemControls(scope); hydrateLiquidGlass(scope); };
+  const area = () => ({ x: 0, y: MENU_H, w: root.clientWidth, h: root.clientHeight - MENU_H });
+
+  /* Layered panels: menus, popovers, Spotlight. One at a time. */
+  function closePanel() {
+    if (!panel) return;
+    const { element, onClose, out } = panel;
+    panel = null;
+    onClose?.();
+    element.style.pointerEvents = 'none';
+    animate(element, [{ opacity: 1 }, { opacity: 0, ...out }], { duration: 130, easing: 'ease-out', fill: 'forwards' }).finished.then(() => { destroyLiquidGlassWithin(element); element.remove(); }, () => {});
+  }
+  function openPanel(name, element, { enter = [{ opacity: 0, transform: 'scale(.96) translateY(-6px)' }, { opacity: 1, transform: 'none' }], out, onClose } = {}) {
+    closePanel();
+    layer.append(element);
+    panel = { name, element, onClose, out };
+    if (enter) animate(element, enter, { response: 0.3, damping: 0.86 });
+    return element;
+  }
+  const make = (className, html) => {
+    const element = document.createElement('div');
+    element.className = className;
+    element.innerHTML = html;
+    return element;
   };
-  root._toggleMissionControl = () => setMissionOpen(!root.classList.contains('show-mission-control'));
-  mission?.querySelectorAll('[data-mission-window]').forEach((button) => button.addEventListener('click', () => {
-    const name = button.dataset.missionWindow;
-    setMissionOpen(false);
-    openWindow(root, name);
-  }));
-  const setQuickLookOpen = (open, file = root._macosSelectedFile) => {
-    if (!quicklook) return;
-    if (open && file) {
-      quicklook.querySelector('[data-quicklook-title]').textContent = file.dataset.quicklookName || '快速查看';
-      quicklook.querySelector('[data-quicklook-name]').textContent = file.dataset.quicklookName || '项目';
-      quicklook.querySelector('[data-quicklook-meta]').textContent = file.dataset.quicklookMeta || '文件';
-      const glyph = quicklook.querySelector('.macos27-quicklook-glyph');
-      if (glyph) glyph.textContent = (file.dataset.quicklookName?.split('.').pop() || 'DOC').slice(0,4).toUpperCase();
-    }
-    quicklook.classList.toggle('is-open', open);
-    quicklook.setAttribute('aria-hidden', String(!open));
-    if (open) activateLiquidGlassElement(quicklook); else suspendLiquidGlassElement(quicklook);
-  };
-  root._openQuickLook = (file) => setQuickLookOpen(true, file);
-  quicklook?.querySelector('[data-quicklook-close]')?.addEventListener('click', () => setQuickLookOpen(false));
 
-  const setPopover = (name, open) => setOverlay(root, name, open);
-  root.querySelector('[data-macos-cc-toggle]')?.addEventListener('click', (event) => { event.stopPropagation(); closeOverlays(root, 'control-center'); const panel = root.querySelector('[data-macos-control-center]'); setPopover('control-center', !panel?.classList.contains('is-open')); });
-  root.querySelector('[data-macos-system-menu]')?.addEventListener('click', (event) => { event.stopPropagation(); closeOverlays(root, 'system-popover'); const panel = root.querySelector('[data-macos-system-popover]'); setPopover('system-popover', !panel?.classList.contains('is-open')); });
-  root.querySelector('[data-macos-notifications-toggle]')?.addEventListener('click', (event) => { event.stopPropagation(); closeOverlays(root, 'notifications'); const panel = root.querySelector('[data-macos-notifications]'); setPopover('notifications', !panel?.classList.contains('is-open')); });
-
-  root.addEventListener('click', (event) => {
-    if (!event.target.closest('[data-macos-control-center],[data-macos-cc-toggle]')) setPopover('control-center', false);
-    if (!event.target.closest('[data-macos-system-popover],[data-macos-system-menu]')) setPopover('system-popover', false);
-    if (!event.target.closest('[data-macos-app-menu],[data-menu-label]')) setPopover('app-menu', false);
-    if (!event.target.closest('[data-macos-notifications],[data-macos-notifications-toggle]')) setPopover('notifications', false);
-    const toast = event.target.closest('[data-toast]'); if (toast) showToast(root, toast.dataset.toast);
-  });
-
-  root.querySelectorAll('[data-macos-open-settings]').forEach((button) => button.addEventListener('click', () => { closeOverlays(root); openWindow(root, 'settings'); }));
-  root.querySelectorAll('[data-macos-exit]').forEach((button) => button.addEventListener('click', () => { location.hash = '#/settings'; }));
-  root.querySelectorAll('[data-cc-tile]').forEach((tile) => tile.addEventListener('click', () => { tile.classList.toggle('is-active'); const small = tile.querySelector('small'); if (small && tile.dataset.ccTile === 'focus') small.textContent = tile.classList.contains('is-active') ? '勿扰模式' : '关闭'; }));
-
-  const updateMacGlassLevel = (value) => {
-    const t = Math.max(0, Math.min(1, Number(value ?? 52) / 100));
-    root.style.setProperty('--macos27-glass-level', t.toFixed(3));
-    // Tint controls the perceived thickness without collapsing the material
-    // into milky blur. Keep the low end optically clear and let larger popovers
-    // gain more scatter/shadow than compact controls.
-    const ranges = {
-      'macos-menubar': [0.045, 0.19, 0.7, 4.1],
-      'macos-toolbar': [0.055, 0.23, 0.6, 4.6],
-      'macos-control': [0.025, 0.16, 0.25, 2.7],
-      'macos-clear-control': [0.012, 0.085, 0.08, 1.15],
-      'macos-dock': [0.04, 0.23, 1.2, 6.2],
-      'macos-popover': [0.095, 0.39, 2.2, 8.4],
-    };
-    root.querySelectorAll('.liquid-glass[data-glass-preset^="macos-"]').forEach((element) => {
-      const range = ranges[element.dataset.glassPreset];
-      if (!range) return;
-      const [a0, a1, b0, b1] = range;
-      setLiquidGlassState(element, {
-        surfaceAlpha: a0 + (a1 - a0) * t,
-        blur: b0 + (b1 - b0) * t,
-        intensity: 1.34 - t * 0.20,
-      });
+  /* Menus */
+  function openMenu(name, items, x, y, { origin = 'top left', above = false, onClose } = {}) {
+    const element = make('mac-menu os-glass', items.map((item, i) => {
+      if (item === '-') return '<hr />';
+      const [label, action, key = '', checked] = item;
+      return `<button type="button" data-i="${i}" ${action ? '' : 'disabled'}>${checked === undefined ? '' : `<em>${checked ? '✓' : ''}</em>`}<span>${escapeHtml(label)}</span><kbd>${key}</kbd></button>`;
+    }).join(''));
+    element.setAttribute('role', 'menu');
+    element.style.transformOrigin = origin;
+    openPanel(name, element, { enter: null, onClose });
+    const { offsetWidth: w, offsetHeight: h } = element;
+    element.style.left = `${clamp(x, 6, root.clientWidth - w - 6)}px`;
+    element.style.top = `${clamp(above ? y - h : y, MENU_H, root.clientHeight - h - 6)}px`;
+    element.addEventListener('click', (event) => {
+      const target = event.target.closest('[data-i]');
+      if (!target) return;
+      const action = items[Number(target.dataset.i)][1];
+      /* The chosen row blinks once before the menu goes away. */
+      animate(target, [{ background: 'transparent', color: 'inherit' }, {}], { duration: 90, easing: 'steps(1)' }).finished.then(() => { closePanel(); action(); }, () => {});
     });
+  }
+
+  const front = () => [...wins.values()].filter((w) => !w.min).sort((a, b) => b.z - a.z)[0] || null;
+  const menusFor = () => {
+    const win = front();
+    const id = active || 'finder';
+    const has = (fn) => (win ? fn : null);
+    return {
+      logo: [
+        ['关于本机', () => open('about')], '-', ['系统设置…', () => open('settings')], '-',
+        ['睡眠', () => cover('sleep')], ['重新启动…', () => cover('boot')], ['锁定屏幕', () => cover('lock'), '⌃⌘Q'], '-',
+        ['退出模拟器', leave],
+      ],
+      app: [
+        [`关于${LABELS[id]}`, () => banner(LABELS[id], '随 macOS 27 模拟器提供。', id)], '-', ['设置…', () => open('settings'), '⌘,'], '-',
+        [`隐藏${LABELS[id]}`, has(() => minimize(win)), '⌘H'], ['全部显示', () => wins.forEach((w) => w.min && restore(w))], '-',
+        [`退出${LABELS[id]}`, has(() => close(win)), '⌘Q'],
+      ],
+      文件: [
+        ['新建访达窗口', () => open('finder'), '⌘N'], ['新建备忘录', () => { open('notes'); $('[data-note-new]')?.click(); }], '-',
+        ['关闭窗口', has(() => close(win)), '⌘W'],
+      ],
+      编辑: [
+        ['撤销', () => document.execCommand('undo'), '⌘Z'], ['重做', () => document.execCommand('redo'), '⇧⌘Z'], '-',
+        ['拷贝', () => document.execCommand('copy'), '⌘C'], ['全选', () => document.execCommand('selectAll'), '⌘A'],
+      ],
+      显示: [
+        ['浅色', () => appearance('light'), '', root.dataset.appearance === 'light'], ['深色', () => appearance('dark'), '', root.dataset.appearance === 'dark'], '-',
+        ['程序坞放大效果', () => { prefs.magnify = !prefs.magnify; }, '', prefs.magnify], ['自动隐藏程序坞', () => autohide(!prefs.autohide), '⌥⌘D', prefs.autohide], '-',
+        ['调度中心', () => setMission(true), 'F3'], ['聚焦', spotlight, '⌘空格'],
+      ],
+      前往: home.children.map((node) => [node.label, () => open('finder', { path: node.name === 'Applications' ? ['Applications'] : [node.name] })]),
+      窗口: [
+        ['最小化', has(() => minimize(win)), '⌘M'], ['缩放', has(() => tile(win, 'fill'))], '-',
+        ['左半屏', has(() => tile(win, 'left'))], ['右半屏', has(() => tile(win, 'right'))], ['居中', has(() => tile(win, 'center'))], '-',
+        ...([...wins.values()].map((w) => [w.title, () => (w.min ? restore(w) : focus(w)), '', w === win])),
+      ],
+      帮助: [['使用技巧', () => { open('messages'); }], ['打开“读我.md”', () => quickLook(home.children[1].children[0])]],
+    };
   };
-  root._updateMacGlassLevel = updateMacGlassLevel;
-  updateMacGlassLevel(52);
-  root.querySelectorAll('[data-macos-window].is-hidden').forEach((windowEl)=>setWindowGlassActive(windowEl,false));
-  ['control-center','system-popover','app-menu','spotlight'].forEach((name)=>{
-    const panel=root.querySelector(`[data-macos-${name}]`); if(panel && !panel.classList.contains('is-open'))suspendLiquidGlassElement(panel);
+  function openBarMenu(item) {
+    const rect = item.getBoundingClientRect();
+    openMenu('bar', menusFor()[item.dataset.menu], rect.left - root.getBoundingClientRect().left, MENU_H, { onClose: () => $$('[data-menu].is-open').forEach((el) => el.classList.remove('is-open')) });
+    item.classList.add('is-open');
+  }
+  $('[data-menubar]').addEventListener('pointerdown', (event) => {
+    const item = event.target.closest('[data-menu]');
+    if (!item) return;
+    event.stopPropagation();
+    if (item.classList.contains('is-open')) closePanel(); else openBarMenu(item);
+  });
+  $('[data-menubar]').addEventListener('pointerover', (event) => {
+    const item = event.target.closest('[data-menu]');
+    if (item && panel?.name === 'bar' && !item.classList.contains('is-open')) openBarMenu(item);
   });
 
-  root.querySelector('[data-setting-slider="ccBrightness"]')?.addEventListener('liquidslider:input', (event) => root.style.setProperty('--macos27-brightness', (0.55 + Number(event.detail?.value ?? 72) / 100 * 0.6).toFixed(2)));
-  root.querySelector('[data-setting-slider="ccVolume"]')?.addEventListener('liquidslider:input', (event) => root.style.setProperty('--macos27-volume', `${Number(event.detail?.value ?? 42)}%`));
+  /* Windows --------------------------------------------------------------- */
+  const place = (win) => {
+    const { x, y, w, h } = win.rect;
+    win.el.style.transform = `translate3d(${x}px,${y}px,0)`;
+    win.el.style.width = `${w}px`;
+    win.el.style.height = `${h}px`;
+  };
+  function focus(win) {
+    if (!win) return;
+    if (win.z !== zTop) { zTop += 1; win.z = zTop; win.el.style.zIndex = zTop; }
+    wins.forEach((other) => other.el.classList.toggle('is-front', other === win));
+    active = win.id;
+    $('[data-menu-app]').textContent = LABELS[win.id] || win.title;
+  }
+  function focusNext() {
+    const next = front();
+    if (next) focus(next); else { active = 'finder'; $('[data-menu-app]').textContent = LABELS.finder; }
+  }
+  const dockItem = (id) => $(`[data-dock-app="${id}"]`);
+  const running = (id, on) => dockItem(id)?.classList.toggle('is-running', on || id === 'finder');
+  running('finder', true);
 
-  const launchSearch = root.querySelector('[data-launchpad-search]');
-  launchSearch?.addEventListener('input', () => { const q = launchSearch.value.trim().toLowerCase(); root.querySelectorAll('.macos27-launchpad-grid [data-app-label]').forEach((item) => item.hidden = Boolean(q) && !item.dataset.appLabel.toLowerCase().includes(q)); });
+  function open(id, options = {}) {
+    if (id === 'trash') return open('finder', { path: ['Trash'] });
+    if (id === 'apps') return appsPanel();
+    let win = wins.get(id);
+    if (win) {
+      if (win.min) restore(win); else focus(win);
+      win.app.update?.(win, options);
+      return win;
+    }
+    const app = APPS[id];
+    if (!app) return null;
+    const bounds = area();
+    const [w0, h0] = app.size;
+    const w = Math.min(w0, bounds.w - 24);
+    const h = Math.min(h0, bounds.h - 110);
+    const step = (wins.size % 5) * 26;
+    const rect = {
+      w, h,
+      x: Math.round(clamp((bounds.w - w) / 2 + (id === 'about' ? 0 : step - 40), 12, bounds.w - w - 12)),
+      y: Math.round(clamp(MENU_H + (bounds.h - 90 - h) / 2 + step - 20, MENU_H + 10, root.clientHeight - h - 20)),
+    };
+    const el = document.createElement('section');
+    el.className = `mac-window mac-window--${id}`;
+    el.setAttribute('aria-label', LABELS[id]);
+    el.innerHTML = `${app.view(options)}<div class="mac-lights"><button type="button" class="is-close" data-act="close" aria-label="关闭"></button><button type="button" class="is-min" data-act="min" aria-label="最小化"></button><button type="button" class="is-zoom" data-act="zoom" aria-label="缩放"></button></div>${app.fixed ? '' : ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'].map((d) => `<span class="mac-grip mac-grip--${d}" data-grip="${d}"></span>`).join('')}`;
+    win = { id, app, el, rect, z: 0, min: false, title: LABELS[id], cleanup: [] };
+    wins.set(id, win);
+    windowsEl.append(el);
+    place(win);
+    focus(win);
+    running(id, true);
+    app.bind?.(win, options);
+    mount(el);
+    const at = `translate3d(${rect.x}px,${rect.y}px,0)`;
+    animate(el, [{ transform: `${at} scale(.9)`, offset: 0 }, { transform: `${at} scale(1)` }], { response: 0.34, damping: 0.8 });
+    animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'linear' });
+    return win;
+  }
+  function launch(id) {
+    const fresh = !wins.has(id) && APPS[id];
+    if (fresh && !reducedMotion()) {
+      const img = $('img', dockItem(id) || root);
+      if (dockItem(id)) img.animate([{ transform: 'none', easing: 'cubic-bezier(.2,.7,.4,1)' }, { transform: 'translateY(-26px)', easing: 'cubic-bezier(.6,0,.8,.3)' }, { transform: 'none' }], { duration: 460 });
+    }
+    return open(id);
+  }
+  function close(win) {
+    win.cleanup.forEach((fn) => fn());
+    wins.delete(win.id);
+    running(win.id, false);
+    const { x, y } = win.rect;
+    const at = `translate3d(${x}px,${y}px,0)`;
+    win.el.style.pointerEvents = 'none';
+    animate(win.el, [{ opacity: 1, transform: at }, { opacity: 0, transform: `${at} scale(.95)` }], { duration: 150, easing: 'ease-out', fill: 'forwards' }).finished.then(() => { destroyLiquidGlassWithin(win.el); win.el.remove(); }, () => {});
+    focusNext();
+  }
 
-  root.addEventListener('pointerdown', (event) => {
-    if (event.target === root || event.target.classList.contains('macos27-wallpaper')) root.classList.remove('show-desktop');
+  /* Minimise: the window pours into its Dock icon. */
+  function pour(win) {
+    const icon = (dockItem(win.id) || dockItem('finder')).getBoundingClientRect();
+    const box = root.getBoundingClientRect();
+    const { x, y, w, h } = win.rect;
+    const tx = icon.left - box.left + icon.width / 2 - x;
+    const floor = icon.top - box.top + 8;
+    const tw = icon.width * 0.42;
+    const rows = 18;
+    return Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24;
+      const pinch = smooth(t / 0.5);
+      const dy = smooth((t - 0.22) / 0.78) * (floor - y);
+      const left = [];
+      const right = [];
+      for (let j = 0; j <= rows; j += 1) {
+        const line = Math.min((j / rows) * h, Math.max(floor - y - dy, 0));
+        const k = smooth((line + dy) / Math.max(floor - y, 1)) * pinch;
+        left.push(`${lerp(0, tx - tw, k).toFixed(1)}px ${line.toFixed(1)}px`);
+        right.unshift(`${lerp(w, tx + tw, k).toFixed(1)}px ${line.toFixed(1)}px`);
+      }
+      return { transform: `translate3d(${x}px,${(y + dy).toFixed(1)}px,0)`, clipPath: `polygon(${left.concat(right).join(',')})`, opacity: t > 0.94 ? 0.2 : 1 };
+    });
+  }
+  function minimize(win) {
+    if (win.min) return;
+    win.min = true;
+    win.el.classList.add('is-moving');
+    const done = () => { win.el.hidden = true; win.el.classList.remove('is-moving'); };
+    if (reducedMotion()) done();
+    else (win.motion = win.el.animate(pour(win), { duration: 480, easing: 'linear', fill: 'forwards' })).finished.then(() => { if (win.min) done(); win.motion?.cancel(); }, () => {});
+    focusNext();
+  }
+  function restore(win) {
+    win.motion?.cancel();
+    win.min = false;
+    win.el.hidden = false;
+    focus(win);
+    if (!reducedMotion()) win.motion = win.el.animate(pour(win), { duration: 440, easing: 'linear', direction: 'reverse' });
+  }
+
+  function moveTo(win, rect, { response = 0.38, damping = 0.86 } = {}) {
+    const from = win.rect;
+    win.rect = rect;
+    place(win);
+    animate(win.el, [
+      { transform: `translate3d(${from.x}px,${from.y}px,0)`, width: `${from.w}px`, height: `${from.h}px` },
+      { transform: `translate3d(${rect.x}px,${rect.y}px,0)`, width: `${rect.w}px`, height: `${rect.h}px` },
+    ], { response, damping });
+  }
+  function zone(name) {
+    const { w } = area();
+    const gap = 8;
+    const y = MENU_H + 2;
+    const h = root.clientHeight - y - (prefs.autohide ? gap : dock.offsetHeight + 14);
+    const half = (w - gap * 3) / 2;
+    const tall = (h - gap) / 2;
+    return {
+      fill: { x: gap, y, w: w - gap * 2, h },
+      left: { x: gap, y, w: half, h },
+      right: { x: gap * 2 + half, y, w: half, h },
+      tl: { x: gap, y, w: half, h: tall },
+      tr: { x: gap * 2 + half, y, w: half, h: tall },
+      bl: { x: gap, y: y + tall + gap, w: half, h: tall },
+      br: { x: gap * 2 + half, y: y + tall + gap, w: half, h: tall },
+    }[name];
+  }
+  function tile(win, name) {
+    if (win.app.fixed) return;
+    if (name === 'fill' && win.tiled === 'fill') name = 'restore';
+    if (!win.tiled && name !== 'center') win.free = { ...win.rect };
+    if (name === 'restore') { win.tiled = null; moveTo(win, win.free || win.rect); return; }
+    if (name === 'center') { const { w, h } = win.rect; win.tiled = null; moveTo(win, { w, h, x: (root.clientWidth - w) / 2, y: MENU_H + (root.clientHeight - MENU_H - 90 - h) / 2 }); return; }
+    win.tiled = name;
+    moveTo(win, zone(name));
+  }
+
+  /* Dragging, resizing and edge tiling share one pointer session. */
+  const snap = $('[data-snap]');
+  let snapName = null;
+  function showSnap(name, win) {
+    if (name === snapName) return;
+    const from = snapName ? null : win.rect;
+    snapName = name;
+    if (!name) { snap.classList.remove('is-on'); return; }
+    const r = zone(name);
+    if (from) { snap.style.transition = 'none'; Object.assign(snap.style, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.w}px`, height: `${from.h}px` }); void snap.clientWidth; snap.style.transition = ''; }
+    snap.classList.add('is-on');
+    snap.style.zIndex = win.z - 1;
+    Object.assign(snap.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+  }
+  windowsEl.addEventListener('pointerdown', (event) => {
+    const el = event.target.closest('.mac-window');
+    const win = el && [...wins.values()].find((w) => w.el === el);
+    if (!win || event.button !== 0) return;
+    if (mission) return;
+    focus(win);
+    const grip = event.target.closest('[data-grip]')?.dataset.grip;
+    const handle = event.target.closest('[data-drag]');
+    if (!grip && (!handle || event.target.closest('button,input,textarea,a,[data-no-drag]'))) return;
+    event.preventDefault();
+    document.activeElement?.blur?.();
+    const start = { x: event.clientX, y: event.clientY, ...{ rect: { ...win.rect } } };
+    let moved = false;
+    const [minW, minH] = win.app.min || [460, 300];
+    const update = perFrame((px, py) => {
+      const dx = px - start.x;
+      const dy = py - start.y;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+      if (!moved) { moved = true; win.el.classList.add('is-moving'); root.classList.add('is-busy'); win.el.getAnimations().forEach((a) => a.finish()); }
+      const r = start.rect;
+      if (grip) {
+        const next = { ...r };
+        if (grip.includes('e')) next.w = Math.max(minW, r.w + dx);
+        if (grip.includes('s')) next.h = Math.max(minH, r.h + dy);
+        if (grip.includes('w')) { next.w = Math.max(minW, r.w - dx); next.x = r.x + r.w - next.w; }
+        if (grip.includes('n')) { const top = Math.max(MENU_H, r.y + dy); next.h = Math.max(minH, r.y + r.h - top); next.y = r.y + r.h - next.h; }
+        win.rect = next;
+        win.tiled = null;
+        place(win);
+        return;
+      }
+      if (win.tiled) {
+        /* Pulling a tiled window off the edge gives it its own size back. */
+        const free = win.free || r;
+        const ratio = (start.x - r.x) / r.w;
+        start.rect = { ...r, w: free.w, h: free.h, x: start.x - free.w * ratio, y: r.y };
+        win.tiled = null;
+        win.rect = { ...start.rect };
+        animate(win.el, [{ width: `${r.w}px`, height: `${r.h}px` }, { width: `${free.w}px`, height: `${free.h}px` }], { response: 0.3 });
+        place(win);
+        return;
+      }
+      win.rect = { ...win.rect, x: r.x + dx, y: Math.max(MENU_H, r.y + dy) };
+      win.el.style.transform = `translate3d(${win.rect.x}px,${win.rect.y}px,0)`;
+      const W = root.clientWidth;
+      const H = root.clientHeight;
+      const side = px < 6 ? 'left' : px > W - 7 ? 'right' : '';
+      let name = null;
+      if (side) name = py < H * 0.24 ? (side === 'left' ? 'tl' : 'tr') : py > H * 0.76 ? (side === 'left' ? 'bl' : 'br') : side;
+      else if (py < 8) name = 'fill';
+      showSnap(win.app.fixed ? null : name, win);
+    });
+    const target = grip ? event.target : handle;
+    target.setPointerCapture(event.pointerId);
+    const move = (e) => update(e.clientX, e.clientY);
+    const end = () => {
+      target.removeEventListener('pointermove', move);
+      requestAnimationFrame(() => {
+        win.el.classList.remove('is-moving');
+        root.classList.remove('is-busy');
+        if (snapName) { const name = snapName; win.free = { ...start.rect }; showSnap(null, win); win.tiled = name; moveTo(win, zone(name)); }
+        win.app.resized?.(win);
+      });
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', end, { once: true });
+    target.addEventListener('pointercancel', end, { once: true });
+  });
+  windowsEl.addEventListener('dblclick', (event) => {
+    if (!event.target.closest('[data-drag]') || event.target.closest('button,input,[data-no-drag]')) return;
+    const win = front();
+    if (win) tile(win, 'fill');
+  });
+  let zoomHover = 0;
+  windowsEl.addEventListener('pointerover', (event) => {
+    const zoom = event.target.closest('[data-act="zoom"]');
+    if (!zoom || mission) return;
+    clearTimeout(zoomHover);
+    zoomHover = setTimeout(() => {
+      const win = [...wins.values()].find((w) => w.el.contains(zoom));
+      if (!win || win.app.fixed || !zoom.matches(':hover')) return;
+      const rect = zoom.getBoundingClientRect();
+      const box = root.getBoundingClientRect();
+      const element = make('mac-tiler os-glass', `<small>移动与调整大小</small><div>${['left', 'right', 'tl', 'br', 'fill'].map((n) => `<button type="button" data-tile="${n}" aria-label="${n}"><i class="is-${n}"></i></button>`).join('')}</div>`);
+      element.style.left = `${rect.left - box.left - 14}px`;
+      element.style.top = `${rect.bottom - box.top + 8}px`;
+      openPanel('tiler', element);
+      element.addEventListener('click', (e) => { const b = e.target.closest('[data-tile]'); if (b) { closePanel(); focus(win); tile(win, b.dataset.tile); } });
+      element.addEventListener('pointerleave', closePanel);
+    }, 480);
+  });
+  windowsEl.addEventListener('click', (event) => {
+    const el = event.target.closest('.mac-window');
+    const win = el && [...wins.values()].find((w) => w.el === el);
+    if (!win) return;
+    if (mission) { event.stopPropagation(); event.preventDefault(); setMission(false, win); return; }
+    const act = event.target.closest('[data-act]')?.dataset.act;
+    if (act) { clearTimeout(zoomHover); if (panel?.name === 'tiler') closePanel(); }
+    if (act === 'close') close(win);
+    if (act === 'min') minimize(win);
+    if (act === 'zoom') tile(win, 'fill');
+  }, true);
+
+  /* Mission Control moves the real windows. */
+  function setMission(on, pick = null) {
+    if (on === mission) return;
+    const list = [...wins.values()].filter((w) => !w.min).sort((a, b) => a.rect.x - b.rect.x);
+    if (on && !list.length) return;
+    mission = on;
+    closePanel();
+    root.classList.toggle('is-mission', on);
+    const W = root.clientWidth;
+    const H = root.clientHeight;
+    const rows = list.length > 3 ? 2 : 1;
+    const perRow = Math.ceil(list.length / rows);
+    list.forEach((win, i) => {
+      const from = getComputedStyle(win.el).transform;
+      let to;
+      if (on) {
+        const row = Math.floor(i / perRow);
+        const inRow = row === rows - 1 ? list.length - perRow * row : perRow;
+        const cw = (W - 80) / inRow;
+        const ch = (H - 150) / rows;
+        const s = Math.min((cw - 40) / win.rect.w, (ch - 60) / win.rect.h, 0.82);
+        const x = 40 + cw * (i - row * perRow) + (cw - win.rect.w * s) / 2;
+        const y = 60 + ch * row + (ch - win.rect.h * s) / 2;
+        to = `translate3d(${x}px,${y}px,0) scale(${s})`;
+        win.el.style.setProperty('--inverse', 1 / s);
+        win.el.dataset.title = win.title;
+      } else to = `translate3d(${win.rect.x}px,${win.rect.y}px,0)`;
+      win.el.style.transform = to;
+      animate(win.el, [{ transform: from }, { transform: to }], { response: 0.44, damping: 0.9 });
+    });
+    if (!on && pick) focus(pick);
+  }
+
+  /* Dock ------------------------------------------------------------------ */
+  const dockGlass = $('[data-dock-glass]');
+  const dockRule = $('[data-dock-rule]');
+  const dockTip = $('[data-dock-tip]');
+  const dockItems = $$('.mac-dock__item');
+  const dockState = { x: 0, hover: null };
+  let slots = [];
+  function layoutDock() {
+    const size = prefs.dockSize;
+    root.style.setProperty('--dock', `${size}px`);
+    const gap = size * 0.13;
+    let x = gap * 1.2;
+    slots = [];
+    dockItems.forEach((el, i) => {
+      if (i === dockItems.length - 1) { slots.push({ el: dockRule, x, w: gap * 1.7, rule: true }); x += gap * 1.7; }
+      slots.push({ el, x, w: size + gap });
+      x += size + gap;
+    });
+    dock.style.width = `${x + gap * 1.2}px`;
+    slots.forEach((slot) => { slot.el.style.left = `${slot.x + (slot.rule ? slot.w / 2 : gap / 2)}px`; });
+    renderDock(0);
+  }
+  function renderDock(strength) {
+    const size = prefs.dockSize;
+    const reach = size * 2.7;
+    const extra = prefs.magnify ? 0.72 * strength : 0;
+    const mx = dockState.x;
+    let total = 0;
+    let shift = 0;
+    const scaled = slots.map((slot) => {
+      const c = slot.x + slot.w / 2;
+      const near = clamp(1 - Math.abs(mx - c) / reach);
+      const s = slot.rule ? 1 : 1 + extra * Math.sin((near * Math.PI) / 2) ** 2;
+      const grown = slot.w * s;
+      if (mx >= slot.x) shift = (total + clamp((mx - slot.x) / slot.w) * grown) - Math.min(mx - slots[0].x, slot.x - slots[0].x + slot.w);
+      const at = total;
+      total += grown;
+      return { slot, s, at, grown };
+    });
+    const base = slots.reduce((sum, slot) => sum + slot.w, 0);
+    scaled.forEach(({ slot, s, at, grown }) => {
+      const dx = slots[0].x + at - shift + grown / 2 - (slot.x + slot.w / 2);
+      slot.s = s;
+      slot.dx = dx;
+      slot.el.style.transform = `translate3d(${dx.toFixed(2)}px,0,0)${slot.rule ? '' : ` scale(${(s / 1.75).toFixed(4)})`}`;
+    });
+    const width = dock.offsetWidth || base;
+    const left = -shift;
+    dockGlass.style.transform = `translate3d(${(left + (total - base) / 2).toFixed(2)}px,0,0) scaleX(${((width + total - base) / width).toFixed(4)})`;
+    if (dockState.hover) {
+      const slot = slots.find((s) => s.el === dockState.hover);
+      if (slot) dockTip.style.transform = `translate3d(calc(${(slot.x + slot.w / 2 + slot.dx).toFixed(1)}px - 50%),${(-(slot.s - 1) * size).toFixed(1)}px,0)`;
+    }
+  }
+  const dockSpring = new SpringValue(0, (value) => renderDock(value));
+  const trackDock = perFrame((x, target) => {
+    dockState.x = clamp(x - dock.getBoundingClientRect().left, 0, dock.offsetWidth);
+    const item = target.closest?.('.mac-dock__item') || null;
+    if (item !== dockState.hover) {
+      dockState.hover = item;
+      if (item) dockTip.textContent = item.getAttribute('aria-label');
+      dockTip.classList.toggle('is-on', Boolean(item));
+    }
+    if (dockSpring.target !== 1) dockSpring.to(1, { stiffness: 320, dampingRatio: 0.95, threshold: 0.002 });
+    renderDock(dockSpring.value);
+  });
+  dock.addEventListener('pointermove', (event) => { if (event.pointerType === 'mouse') trackDock(event.clientX, event.target); });
+  dock.addEventListener('pointerleave', () => requestAnimationFrame(() => { dockState.hover = null; dockTip.classList.remove('is-on'); dockSpring.to(0, { stiffness: 260, dampingRatio: 0.95, threshold: 0.002 }); }));
+  dock.addEventListener('click', (event) => {
+    const id = event.target.closest('[data-dock-app]')?.dataset.dockApp;
+    if (!id) return;
+    setMission(false);
+    const win = wins.get(id);
+    if (id === 'apps' && panel?.name === 'apps') { closePanel(); return; }
+    if (win && !win.min && win === front()) return;
+    launch(id);
+  });
+  dock.addEventListener('contextmenu', (event) => {
+    const item = event.target.closest('[data-dock-app]');
+    if (!item) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const id = item.dataset.dockApp;
+    const win = wins.get(id);
+    const rect = item.getBoundingClientRect();
+    openMenu('dock', win
+      ? [[win.title, () => (win.min ? restore(win) : focus(win)), '', !win.min], '-', [win.min ? '显示' : '隐藏', () => (win.min ? restore(win) : minimize(win))], ['退出', () => close(win)]]
+      : [['打开', () => launch(id)]], rect.left - root.getBoundingClientRect().left, rect.top - root.getBoundingClientRect().top - 12, { above: true, origin: 'bottom left' });
+  });
+  function autohide(on) {
+    prefs.autohide = on;
+    root.classList.toggle('is-dock-hidden', on);
+  }
+  layoutDock();
+
+  /* Appearance ------------------------------------------------------------ */
+  function appearance(mode) {
+    root.dataset.appearance = mode;
+    $$('[data-cc="dark"]').forEach((el) => el.classList.toggle('is-on', mode === 'dark'));
+    $$('[data-appearance-pick]').forEach((el) => el.classList.toggle('is-on', el.dataset.appearancePick === mode));
+  }
+  function wallpaper(id) {
+    prefs.wallpaper = id;
+    const [light, dark] = $$('[data-wall] img');
+    light.src = picture(WALLPAPERS[id].light);
+    dark.src = picture(WALLPAPERS[id].dark);
+  }
+  function glassLevel(value) {
+    prefs.glass = value;
+    const t = value / 100;
+    root.style.setProperty('--os-glass-a', lerp(0.34, 0.92, t).toFixed(3));
+    root.style.setProperty('--os-glass-blur', `${lerp(10, 40, t).toFixed(0)}px`);
+  }
+  const brightness = (value) => { prefs.brightness = value; $('[data-brightness]').style.opacity = ((1 - value / 100) * 0.72).toFixed(3); };
+  glassLevel(prefs.glass);
+
+  /* Banners */
+  function banner(title, text, icon = 'settings', action) {
+    $('.mac-banner')?.remove();
+    const element = make('mac-banner os-glass', `${appIcon(icon)}<div><b>${escapeHtml(title)}</b><p>${escapeHtml(text)}</p></div><time>现在</time>`);
+    layer.append(element);
+    animate(element, [{ transform: 'translateX(120%)' }, { transform: 'none' }], { response: 0.5, damping: 0.82 });
+    const away = () => { if (element.isConnected) animate(element, [{ transform: 'none', opacity: 1 }, { transform: 'translateX(120%)', opacity: 0.6 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).finished.then(() => element.remove(), () => {}); };
+    element.addEventListener('click', () => { away(); action?.(); });
+    setTimeout(away, 6000);
+  }
+
+  /* Control Center */
+  function controlCenter() {
+    if (panel?.name === 'control') { closePanel(); return; }
+    const round = (id, icon, label, sub) => `<button class="mac-cc__row${toggles[id] ? ' is-on' : ''}" type="button" data-cc="${id}"><i>${symbol(icon, 15)}</i><span><b>${label}</b><small data-cc-sub>${toggles[id] ? sub : '关闭'}</small></span></button>`;
+    const element = make('mac-cc os-glass', `
+      <div class="mac-cc__cell mac-cc__net">${round('wifi', 'wifi', '无线局域网', 'Viudira 5G')}${round('bluetooth', 'bluetooth', '蓝牙', '已打开')}${round('airdrop', 'airdrop', '隔空投送', '仅限联系人')}</div>
+      <div class="mac-cc__cell mac-cc__music" data-cc-music></div>
+      <button class="mac-cc__cell mac-cc__tile${toggles.focus ? ' is-on' : ''}" type="button" data-cc="focus"><i>${symbol('moon', 16)}</i><b>专注模式</b></button>
+      <button class="mac-cc__cell mac-cc__tile${root.dataset.appearance === 'dark' ? ' is-on' : ''}" type="button" data-cc="dark"><i>${symbol('appearance', 16)}</i><b>深色模式</b></button>
+      <button class="mac-cc__cell mac-cc__tile" type="button" data-cc="mission"><i>${symbol('mirror', 16)}</i><b>调度中心</b></button>
+      <button class="mac-cc__cell mac-cc__tile" type="button" data-cc="lock"><i>${symbol('lock', 16)}</i><b>锁定屏幕</b></button>
+      <div class="mac-cc__cell mac-cc__slider"><b>显示器</b><div>${symbol('sun', 14)}${macSlider({ value: prefs.brightness, min: 20, ariaLabel: '显示器亮度', setting: 'ccBrightness' })}</div></div>
+      <div class="mac-cc__cell mac-cc__slider"><b>声音</b><div>${symbol('speaker', 15)}${macSlider({ value: Math.round(player.state.volume * 100), ariaLabel: '音量', setting: 'ccVolume' })}</div></div>
+      <button class="mac-cc__exit" type="button" data-cc="exit">退出模拟器</button>`);
+    const stop = player.subscribe((s) => {
+      const host = $('[data-cc-music]', element);
+      if (host) host.innerHTML = `<img src="${picture(s.track.art)}" alt="" /><div><b>${s.track.title}</b><small>${s.track.artist}</small></div><span><button type="button" data-music="previous" aria-label="上一首">${symbol('previous', 13)}</button><button type="button" data-music="toggle" aria-label="播放或暂停">${symbol(s.playing ? 'pause' : 'play', 18)}</button><button type="button" data-music="next" aria-label="下一首">${symbol('next', 13)}</button></span>`;
+    });
+    openPanel('control', element, { enter: [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], out: { transform: 'scale(.96)' }, onClose: stop });
+    mount(element);
+    element.addEventListener('liquidslider:input', (event) => {
+      const value = Number(event.detail?.value);
+      if (event.target.closest('[data-setting-slider="ccBrightness"]')) brightness(value); else player.setVolume(value / 100);
+    });
+    element.addEventListener('click', (event) => {
+      const id = event.target.closest('[data-cc]')?.dataset.cc;
+      if (!id) return;
+      if (id === 'exit') return leave();
+      if (id === 'lock') { closePanel(); return cover('lock'); }
+      if (id === 'mission') { closePanel(); return setMission(true); }
+      if (id === 'dark') return appearance(root.dataset.appearance === 'dark' ? 'light' : 'dark');
+      toggles[id] = !toggles[id];
+      const el = event.target.closest('[data-cc]');
+      el.classList.toggle('is-on', toggles[id]);
+      const sub = $('[data-cc-sub]', el);
+      if (sub) sub.textContent = toggles[id] ? { wifi: 'Viudira 5G', bluetooth: '已打开', airdrop: '仅限联系人' }[id] : '关闭';
+      if (id === 'wifi') $('[data-status="wifi"]').classList.toggle('is-off', !toggles.wifi);
+    });
+  }
+
+  /* Notification Center */
+  function notifications() {
+    if (panel?.name === 'notifications') { closePanel(); return; }
+    const today = events.filter((e) => e.offset === 0);
+    const element = make('mac-nc', `
+      <article class="os-glass">${appIcon('messages')}<div><b>内核小组</b><p>好，页表那段多看两眼。</p></div><time>昨天</time></article>
+      <article class="os-glass">${appIcon('calendar')}<div><b>${today[0].title}</b><p>今天 ${today[0].time}</p></div><time>提醒</time></article>
+      <div class="mac-nc__widgets"><section class="os-glass"><small>${dateText().split(' ')[1]}</small><strong>${new Date().getDate()}</strong>${today.map((e) => `<p style="--c:${e.color}"><b>${e.title}</b>${e.time}</p>`).join('')}</section>
+      <section class="os-glass is-sky"><small>${weather.city}</small><strong>${weather.now}°</strong>${symbol('sun', 18)}<p>${weather.text}</p><p>最高 ${weather.high}° 最低 ${weather.low}°</p></section></div>`);
+    openPanel('notifications', element, { enter: [{ transform: 'translateX(110%)' }, { transform: 'none' }], out: { transform: 'translateX(60%)' } });
+  }
+
+  /* Spotlight and the Apps grid */
+  const searchable = () => [
+    ...Object.keys(APPS).map((id) => ({ icon: appIconUrl(id === 'about' ? 'settings' : id), label: LABELS[id], meta: '应用程序', words: `${id} ${LABELS[id]}`, run: () => launch(id) })),
+    ...['wifi', 'appearance', 'wallpaper', 'dock', 'access'].map((id) => ({ icon: appIconUrl('settings'), label: SETTINGS[id].label, meta: '系统设置', words: SETTINGS[id].label, run: () => open('settings', { section: id }) })),
+    ...walk(home).filter((f) => f.node.kind === 'file').map(({ node }) => ({ icon: iconOf(node), label: node.name, meta: '文稿', words: node.name, run: () => quickLook(node) })),
+    ...photos.map((p) => ({ icon: picture(p.id), label: p.title, meta: `照片 · ${p.place}`, words: `${p.title} ${p.place}`, run: () => open('photos', { photo: p.id }), round: true })),
+  ];
+  function spotlight() {
+    if (panel?.name === 'spotlight') { closePanel(); return; }
+    const element = make('mac-spot os-glass', `<label>${symbol('search', 22)}<input type="text" placeholder="聚焦搜索" aria-label="聚焦搜索" spellcheck="false" autocomplete="off" /></label><div data-spot></div>`);
+    openPanel('spotlight', element, { enter: [{ opacity: 0, transform: 'scale(1.06)' }, { opacity: 1, transform: 'none' }], out: { transform: 'scale(1.03)' } });
+    const input = $('input', element);
+    const list = $('[data-spot]', element);
+    const all = searchable();
+    let hits = [];
+    let index = 0;
+    const paint = () => {
+      const q = input.value.trim().toLowerCase();
+      hits = q ? all.filter((item) => item.words.toLowerCase().includes(q)).slice(0, 7) : [];
+      const sum = q ? calculate(q) : null;
+      if (sum !== null && /[+\-*/×÷%]/.test(q)) hits.unshift({ icon: appIconUrl('calculator'), label: String(sum), meta: '计算器', big: true, run: () => open('calculator') });
+      index = Math.min(index, Math.max(hits.length - 1, 0));
+      list.innerHTML = hits.map((item, i) => `<button type="button" data-hit="${i}" class="${i === index ? 'is-on' : ''}${item.big ? ' is-big' : ''}"><img src="${item.icon}" alt="" class="${item.round ? 'is-round' : ''}" /><b>${escapeHtml(item.label)}</b><small>${item.meta}</small></button>`).join('') || (q ? '<p>没有找到结果</p>' : '');
+    };
+    const go = (i) => { const hit = hits[i]; if (hit) { closePanel(); hit.run(); } };
+    input.addEventListener('input', () => { index = 0; paint(); });
+    element.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); index = clamp(index + (event.key === 'ArrowDown' ? 1 : -1), 0, Math.max(hits.length - 1, 0)); paint(); }
+      if (event.key === 'Enter') { event.preventDefault(); go(index); }
+    });
+    list.addEventListener('click', (event) => { const b = event.target.closest('[data-hit]'); if (b) go(Number(b.dataset.hit)); });
+    input.focus();
+  }
+  function appsPanel() {
+    if (panel?.name === 'apps') { closePanel(); return null; }
+    const ids = Object.keys(APPS).filter((id) => id !== 'about');
+    const element = make('mac-apps os-glass', `<label>${symbol('search', 16)}<input type="text" placeholder="App" aria-label="搜索 App" spellcheck="false" /></label><div>${ids.map((id) => `<button type="button" data-open="${id}">${appIcon(id)}<span>${LABELS[id]}</span></button>`).join('')}</div>`);
+    openPanel('apps', element, { enter: [{ opacity: 0, transform: 'translateY(30px) scale(.94)' }, { opacity: 1, transform: 'none' }], out: { transform: 'translateY(16px) scale(.97)' } });
+    $('input', element).addEventListener('input', (event) => { const q = event.target.value.trim().toLowerCase(); $$('[data-open]', element).forEach((b) => { b.hidden = !`${b.dataset.open} ${b.textContent}`.toLowerCase().includes(q); }); });
+    element.addEventListener('click', (event) => { const id = event.target.closest('[data-open]')?.dataset.open; if (id) { closePanel(); launch(id); } });
+    $('input', element).focus();
+    return null;
+  }
+
+  /* Quick Look */
+  function quickLook(node) {
+    if (!node) return;
+    const element = make('mac-look', `<header><b>${escapeHtml(node.label || node.name)}</b><button type="button" class="mac-tool" aria-label="关闭" data-close>${symbol('close', 14)}</button></header><div>${node.image ? `<img src="${picture(node.image)}" alt="" />` : node.text ? `<pre>${escapeHtml(node.text)}</pre>` : `<figure><img src="${iconOf(node)}" alt="" /><figcaption><b>${escapeHtml(node.label || node.name)}</b>${node.children ? `${node.children.length} 个项目` : node.size || ''}<br />修改时间：${node.date}</figcaption></figure>`}</div>`);
+    openPanel('look', element, { enter: [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], out: { transform: 'scale(.9)' } });
+    $('[data-close]', element).addEventListener('click', closePanel);
+  }
+
+  /* Desktop: files, marquee, context menu */
+  const deskFiles = [home.children[5], home.children[1].children[0], { ...home.children[3].children[0] }];
+  $('[data-desk-files]').innerHTML = deskFiles.map((node, i) => `<button type="button" class="mac-file" data-desk-file="${i}"><img src="${iconOf(node)}" alt="" draggable="false" /><span>${escapeHtml(node.label || node.name)}</span></button>`).join('');
+  const desk = $('[data-desk]');
+  const marquee = $('[data-marquee]');
+  desk.addEventListener('dblclick', (event) => {
+    const node = deskFiles[event.target.closest('[data-desk-file]')?.dataset.deskFile];
+    if (node?.children) open('finder', { path: [node.name] }); else if (node) quickLook(node);
+  });
+  desk.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const pick = event.target.closest('[data-desk-file]');
+    $$('.mac-file', desk).forEach((el) => el.classList.toggle('is-selected', el === pick));
+    active = 'finder';
+    $('[data-menu-app]').textContent = LABELS.finder;
+    wins.forEach((w) => w.el.classList.remove('is-front'));
+    if (pick) return;
+    const box = root.getBoundingClientRect();
+    const sx = event.clientX - box.left;
+    const sy = event.clientY - box.top;
+    const draw = perFrame((x, y) => {
+      const r = { l: Math.min(sx, x), t: Math.min(sy, y), w: Math.abs(x - sx), h: Math.abs(y - sy) };
+      marquee.hidden = r.w + r.h < 6;
+      Object.assign(marquee.style, { transform: `translate(${r.l}px,${r.t}px)`, width: `${r.w}px`, height: `${r.h}px` });
+      $$('.mac-file', desk).forEach((el) => { const b = el.getBoundingClientRect(); el.classList.toggle('is-selected', b.left - box.left < r.l + r.w && b.right - box.left > r.l && b.top - box.top < r.t + r.h && b.bottom - box.top > r.t); });
+    });
+    const move = (e) => draw(e.clientX - box.left, e.clientY - box.top);
+    desk.setPointerCapture(event.pointerId);
+    desk.addEventListener('pointermove', move);
+    desk.addEventListener('pointerup', () => { desk.removeEventListener('pointermove', move); requestAnimationFrame(() => { marquee.hidden = true; }); }, { once: true });
+  });
+  desk.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    const box = root.getBoundingClientRect();
+    const ids = Object.keys(WALLPAPERS);
+    openMenu('desk', [
+      ['更换墙纸…', () => open('settings', { section: 'wallpaper' })], ['下一张墙纸', () => wallpaper(ids[(ids.indexOf(prefs.wallpaper) + 1) % ids.length])], '-',
+      [root.dataset.appearance === 'dark' ? '使用浅色外观' : '使用深色外观', () => appearance(root.dataset.appearance === 'dark' ? 'light' : 'dark')], ['调度中心', () => setMission(true)], '-',
+      ['退出模拟器', leave],
+    ], event.clientX - box.left, event.clientY - box.top);
   });
 
-  const keyHandler = (event) => {
-    if (!root.isConnected) { document.removeEventListener('keydown', keyHandler); return; }
-    const mod = event.metaKey || event.ctrlKey;
-    if (mod && event.code === 'Space') { event.preventDefault(); root.querySelector('[data-macos-spotlight-open]')?.click(); return; }
-    if (event.key === 'Escape') {
-      if (root.classList.contains('show-mission-control')) { setMissionOpen(false); return; }
-      if (quicklook?.classList.contains('is-open')) { setQuickLookOpen(false); return; }
-      closeOverlays(root); return;
+  /* Sleep, lock and restart share one full-screen cover. */
+  function cover(kind) {
+    const el = $('[data-cover]');
+    closePanel();
+    el.className = `mac-cover is-${kind}`;
+    el.hidden = false;
+    if (kind === 'boot') {
+      el.innerHTML = `${symbol('logo', 88)}<i><b></b></i>`;
+      wins.forEach((w) => close(w));
+      setTimeout(() => { if (el.classList.contains('is-boot')) lift(); }, reducedMotion() ? 200 : 2600);
+      return;
     }
-    if (event.key === ' ' && root.dataset.activeApp === 'finder' && !event.target.matches('input,textarea,[contenteditable="true"]')) {
-      const file = root._macosSelectedFile;
-      if (file) { event.preventDefault(); setQuickLookOpen(!quicklook?.classList.contains('is-open'), file); return; }
-    }
-    if ((event.ctrlKey && event.key === 'ArrowUp') || event.key === 'F3') { event.preventDefault(); root._toggleMissionControl?.(); return; }
-    if (mod && event.key.toLowerCase() === 'w') { const active = root.querySelector('[data-macos-window].is-front:not(.is-hidden)'); if (active) { event.preventDefault(); closeWindow(root, active); } }
-    if (mod && event.key.toLowerCase() === 'm') { const active = root.querySelector('[data-macos-window].is-front:not(.is-hidden)'); if (active) { event.preventDefault(); minimizeWindow(root, active); } return; }
-    if (mod && event.key === 'Tab') {
+    el.innerHTML = kind === 'sleep' ? '' : `<div class="mac-lock"><small>${dateText()}</small><strong>${clockText()}</strong></div><div class="mac-lock__user"><i>V</i><b>viudira</b><span>点按或按任意键进入</span></div>`;
+    animate(el, [{ opacity: 0 }, { opacity: 1 }], { duration: kind === 'sleep' ? 700 : 260, easing: 'ease' });
+  }
+  function lift() {
+    const el = $('[data-cover]');
+    if (el.hidden) return;
+    animate(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: el.classList.contains('is-lock') ? 'scale(1.08)' : 'none' }], { duration: 380, easing: 'ease-out' }).finished.then(() => { el.hidden = true; el.innerHTML = ''; }, () => {});
+  }
+  $('[data-cover]').addEventListener('click', () => { if (!$('[data-cover]').classList.contains('is-boot')) lift(); });
+
+  function leave() { location.hash = '#/settings'; }
+
+  /* Apps ------------------------------------------------------------------ */
+  const shell = (side, bar, body, extra = '') => `${side ? `<aside class="mac-side"><div class="mac-side__top" data-drag></div><div class="mac-side__list">${side}</div></aside>` : ''}<div class="mac-main ${extra}"><header class="mac-bar${side ? '' : ' has-lights'}" data-drag>${bar}</header><div class="mac-body">${body}</div></div>`;
+  const TRASH = { name: 'Trash', label: '废纸篓', kind: 'folder', children: [{ name: 'old-homepage.html', kind: 'file', ext: 'HTML', text: '<!-- 再见 -->\n', date: '今天 09:02', size: '1 KB' }], date: '今天 09:02' };
+  const nodeAt = (path) => (path[0] === 'Trash' ? TRASH : path.reduce((node, name) => node?.children?.find((c) => c.name === name) || node, home));
+
+  const APPS = {
+    finder: {
+      size: [900, 540], min: [560, 320],
+      view: () => shell(
+        `<small>个人收藏</small>${[['clock', '最近使用', 'recents', '#0a84ff'], ['apps', '应用程序', 'Applications', '#0a84ff'], ['desktop', '桌面', 'Desktop', '#5e5ce6'], ['doc', '文稿', 'Documents', '#ff9500'], ['download', '下载', 'Downloads', '#30b94e'], ['photo', '图片', 'Pictures', '#ff2d78'], ['folder', '项目', 'Projects', '#0a84ff']].map(([icon, label, path, c]) => sideItem(icon === 'apps' ? 'grid' : icon, label, `data-path="${path}"`, c)).join('')}<small>位置</small>${sideItem('airdrop', '隔空投送', 'data-path="airdrop"', '#0a84ff')}${sideItem('trash', '废纸篓', 'data-path="Trash"', '#8e8e93')}`,
+        `${group(button('back', '后退', 'data-nav="-1"'), button('forward', '前进', 'data-nav="1"'))}<b data-title></b><span class="mac-gap"></span>${group(button('grid', '图标', 'data-view="grid"'), button('list', '列表', 'data-view="list"'))}<label class="mac-search">${symbol('search', 13)}<input type="text" placeholder="搜索" aria-label="搜索" data-filter /></label>`,
+        '<div class="mac-files" data-files tabindex="0"></div><footer class="mac-status" data-status-line></footer>',
+      ),
+      bind(win, options) {
+        const { el } = win;
+        const files = $('[data-files]', el);
+        const s = { stack: [options.path || ['recents']], at: 0, view: 'grid', shown: [] };
+        const recents = () => { const all = walk(home).map((f) => f.node).filter((n) => n.kind === 'file'); return [...all.filter((n) => n.image).slice(0, 5), ...all.filter((n) => n.text)]; };
+        const paint = () => {
+          const path = s.stack[s.at];
+          const q = $('[data-filter]', el).value.trim().toLowerCase();
+          const key = path[0];
+          const node = ['recents', 'airdrop'].includes(key) ? null : nodeAt(path);
+          s.shown = (key === 'recents' ? recents() : key === 'airdrop' ? [] : key === 'Applications' ? Object.keys(APPS).filter((id) => id !== 'about').map((id) => ({ name: LABELS[id], app: id, kind: 'app', date: '2026年9月14日', size: '—' })) : node.children)
+            .filter((n) => !q || (n.label || n.name).toLowerCase().includes(q));
+          win.title = { recents: '最近使用', airdrop: '隔空投送' }[key] || node.label || node.name;
+          $('[data-title]', el).textContent = win.title;
+          $$('[data-path]', el).forEach((b) => b.classList.toggle('is-active', b.dataset.path === key));
+          $$('[data-view]', el).forEach((b) => b.classList.toggle('is-on', b.dataset.view === s.view));
+          $('[data-nav="-1"]', el).disabled = s.at === 0;
+          $('[data-nav="1"]', el).disabled = s.at === s.stack.length - 1;
+          files.classList.toggle('is-list', s.view === 'list');
+          const kind = (n) => ({ app: '应用程序', folder: '文件夹' }[n.kind] || `${n.ext} 文稿`);
+          files.innerHTML = key === 'airdrop'
+            ? '<div class="mac-radar"><i></i><i></i><i></i><b>V</b><p>正在寻找附近的设备</p></div>'
+            : (s.view === 'list' ? '<div class="mac-row is-head"><span>名称</span><span>修改日期</span><span>大小</span><span>种类</span></div>' : '')
+              + s.shown.map((n, i) => (s.view === 'list'
+                ? `<button type="button" class="mac-row" data-file="${i}"><span><img src="${iconOf(n)}" alt="" />${escapeHtml(n.label || n.name)}</span><span>${n.date}</span><span>${n.size || '—'}</span><span>${kind(n)}</span></button>`
+                : `<button type="button" class="mac-file${n.image ? ' is-image' : ''}" data-file="${i}"><img src="${iconOf(n)}" alt="" draggable="false" /><span>${escapeHtml(n.label || n.name)}</span></button>`)).join('');
+          $('[data-status-line]', el).textContent = key === 'airdrop' ? '' : `${s.shown.length} 个项目`;
+        };
+        const go = (path) => { s.stack = [...s.stack.slice(0, s.at + 1), path]; s.at += 1; $('[data-filter]', el).value = ''; paint(); };
+        const enter = (node) => { if (!node) return; if (node.app) launch(node.app); else if (node.children) go(s.stack[s.at][0] === 'recents' ? [node.name] : [...s.stack[s.at], node.name]); else quickLook(node); };
+        const selected = () => s.shown[$('.is-selected[data-file]', files)?.dataset.file];
+        el.addEventListener('click', (event) => {
+          const path = event.target.closest('[data-path]')?.dataset.path;
+          const nav = event.target.closest('[data-nav]')?.dataset.nav;
+          const view = event.target.closest('[data-view]')?.dataset.view;
+          if (path) go([path]);
+          if (nav) { s.at = clamp(s.at + Number(nav), 0, s.stack.length - 1); paint(); }
+          if (view) { s.view = view; paint(); }
+        });
+        files.addEventListener('pointerdown', (event) => { const f = event.target.closest('[data-file]'); $$('[data-file]', files).forEach((b) => b.classList.toggle('is-selected', b === f)); });
+        files.addEventListener('dblclick', (event) => { const f = event.target.closest('[data-file]'); if (f) enter(s.shown[f.dataset.file]); });
+        files.addEventListener('keydown', (event) => {
+          const list = $$('[data-file]', files);
+          const at = list.findIndex((b) => b.classList.contains('is-selected'));
+          const cols = s.view === 'list' ? 1 : Math.max(1, Math.round(files.clientWidth / 116));
+          const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[event.key];
+          if (step) { event.preventDefault(); const next = list[clamp(at + step, 0, list.length - 1)]; list.forEach((b) => b.classList.toggle('is-selected', b === next)); next?.focus(); }
+          if (event.key === ' ') { event.preventDefault(); if (panel?.name === 'look') closePanel(); else quickLook(selected()); }
+          if (event.key === 'Enter') { event.preventDefault(); enter(selected()); }
+        });
+        $('[data-filter]', el).addEventListener('input', paint);
+        win.go = go;
+        paint();
+      },
+      update(win, options) { if (options.path) win.go(options.path); },
+    },
+
+    safari: {
+      size: [1040, 640], min: [560, 360],
+      view: () => shell('', `${group(button('back', '后退', 'data-web="back"'), button('forward', '前进', 'data-web="forward"'))}<form class="mac-address" data-no-drag>${symbol('lock', 12)}<input type="text" aria-label="地址" spellcheck="false" placeholder="搜索或输入网站名称" /><button type="button" data-web="reload" aria-label="重新载入">${symbol('reload', 14)}</button></form>${group(button('plus', '起始页', 'data-web="home"'))}`, '<div class="mac-web" data-web-view></div>', 'is-web'),
+      bind(win) {
+        const { el } = win;
+        const view = $('[data-web-view]', el);
+        const input = $('input', el);
+        const sites = [['ViudiraTech', '', 'V', '#111'], ['项目', '#/projects', '项', '#0a84ff'], ['Uinxed-Kernel', '#/projects/uinxed-kernel', 'U', '#c77a1c'], ['SpaceOS-9', '#/projects/spaceos-9', 'S', '#2f62e8'], ['社区', '#/community', '社', '#30b94e'], ['关于我们', '#/about', '关', '#8e5cf0']];
+        const start = () => {
+          input.value = '';
+          view.innerHTML = `<div class="mac-start"><h3>个人收藏</h3><div>${sites.map(([name, hash, mark, c]) => `<button type="button" data-site="${hash}"><i style="background:${c}">${mark}</i><span>${name}</span></button>`).join('')}</div><h3>隐私报告</h3><p>这台模拟的 Mac 没有连接互联网，只能打开 ViudiraTech 自己的页面。</p></div>`;
+        };
+        const go = (hash) => {
+          input.value = `viudiratech/${hash.replace('#/', '')}`;
+          view.innerHTML = `<iframe title="ViudiraTech" src="${location.pathname}?embedded=1${hash || '#/'}"></iframe>`;
+        };
+        view.addEventListener('click', (event) => { const b = event.target.closest('[data-site]'); if (b) go(b.dataset.site); });
+        $('form', el).addEventListener('submit', (event) => {
+          event.preventDefault();
+          const q = input.value.trim().toLowerCase();
+          const hit = q && sites.find(([name, hash]) => name.toLowerCase().includes(q) || (hash && hash.includes(q.replace(/^.*\//, '')) && q.includes('viudira')) || (!hash && q.includes('viudira')));
+          if (hit) go(hit[1]);
+          else view.innerHTML = `<div class="mac-start is-error"><h2>Safari 浏览器打不开此网页</h2><p>找不到“${escapeHtml(input.value)}”。这台模拟的 Mac 没有连接互联网。</p></div>`;
+          input.blur();
+        });
+        el.addEventListener('click', (event) => {
+          const act = event.target.closest('[data-web]')?.dataset.web;
+          const frame = $('iframe', view);
+          if (act === 'home') start();
+          if (act === 'reload') frame?.contentWindow.location.reload();
+          if (act === 'back') { if (frame) start(); }
+        });
+        start();
+      },
+    },
+
+    messages: {
+      size: [820, 540], min: [560, 360],
+      view: () => shell(`<div class="mac-people" data-people></div>`, `<b data-title></b><span class="mac-gap"></span>${group(button('info', '详细信息'))}`, `<div class="mac-chat" data-chat></div><form class="mac-compose"><input type="text" placeholder="iMessage 信息" aria-label="输入信息" autocomplete="off" /><button type="submit" aria-label="发送">${symbol('send', 14)}</button></form>`, 'is-chat'),
+      bind(win) { bindChat(win.el, $, win); },
+    },
+
+    photos: {
+      size: [940, 600], min: [560, 360],
+      view: () => shell(`<small>图库</small>${sideItem('photo', '全部照片', 'data-album="all"', '#0a84ff', true)}${sideItem('heart', '个人收藏', 'data-album="fav"', '#ff3b30')}<small>相簿</small>${sideItem('folder', '雾海之上', 'data-album="fog"', '#ff9500')}${sideItem('folder', '双星', 'data-album="worlds"', '#5e5ce6')}`, '<b data-title>全部照片</b><span class="mac-gap"></span><span class="mac-hint" data-count></span>', '<div class="mac-photos" data-photos></div><div class="mac-viewer" data-viewer hidden></div>', 'is-photos'),
+      bind(win, options) {
+        const { el } = win;
+        const grid = $('[data-photos]', el);
+        const viewer = $('[data-viewer]', el);
+        const albums = { all: ['全部照片', () => true], fav: ['个人收藏', (p) => ['photo-1', 'photo-5', 'world-uinxed'].includes(p.id)], fog: ['雾海之上', (p) => p.id.startsWith('photo')], worlds: ['双星', (p) => p.id.startsWith('world')] };
+        const show = (id) => {
+          const [title, test] = albums[id];
+          const list = photos.filter(test);
+          $('[data-title]', el).textContent = title;
+          $('[data-count]', el).textContent = `${list.length} 张照片`;
+          $$('[data-album]', el).forEach((b) => b.classList.toggle('is-active', b.dataset.album === id));
+          grid.innerHTML = list.map((p) => `<button type="button" data-photo="${p.id}"><img src="${picture(p.id)}" alt="${p.title}" loading="lazy" draggable="false" /></button>`).join('');
+          viewer.hidden = true;
+        };
+        const zoom = (id, back) => {
+          const thumb = $(`[data-photo="${id}"]`, grid);
+          const a = thumb.getBoundingClientRect();
+          const b = grid.parentElement.getBoundingClientRect();
+          const small = { transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top + a.height / 2 - b.top - b.height / 2}px) scale(${a.width / b.width})`, borderRadius: '30px' };
+          const p = photos.find((x) => x.id === id);
+          if (!back) { viewer.innerHTML = `<img src="${picture(id)}" alt="${p.title}" /><p><b>${p.title}</b>${p.place} · ${p.date}</p>`; viewer.hidden = false; }
+          const run = animate($('img', viewer), back ? [{ transform: 'none' }, small] : [small, { transform: 'none' }], { response: 0.4, damping: back ? 1 : 0.86 });
+          animate(viewer, [{ backgroundColor: back ? 'var(--mac-content)' : 'transparent' }, { backgroundColor: back ? 'transparent' : 'var(--mac-content)' }], { duration: 220, easing: 'linear' });
+          if (back) run.finished.then(() => { viewer.hidden = true; }, () => {});
+          viewer.dataset.photo = id;
+        };
+        grid.addEventListener('click', (event) => { const id = event.target.closest('[data-photo]')?.dataset.photo; if (id) zoom(id); });
+        viewer.addEventListener('click', () => zoom(viewer.dataset.photo, true));
+        el.addEventListener('click', (event) => { const id = event.target.closest('[data-album]')?.dataset.album; if (id) show(id); });
+        show('all');
+        win.zoom = (id) => { show('all'); requestAnimationFrame(() => zoom(id)); };
+        if (options.photo) setTimeout(() => win.zoom(options.photo), 260);
+      },
+      update(win, options) { if (options.photo) win.zoom(options.photo); },
+    },
+
+    calendar: {
+      size: [900, 600], min: [620, 420],
+      view: () => shell('', `<b class="mac-calendar__title" data-title></b><span class="mac-gap"></span>${group(button('back', '上个月', 'data-shift="-1"'), button('forward', '下个月', 'data-shift="1"'))}<button class="mac-pill" type="button" data-shift="0">今天</button>`, '<div class="mac-calendar" data-grid></div>'),
+      bind(win) {
+        const { el } = win;
+        const now = new Date();
+        let offset = 0;
+        const paint = () => {
+          const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+          $('[data-title]', el).innerHTML = `${first.getMonth() + 1}月 <span>${first.getFullYear()}年</span>`;
+          $('[data-grid]', el).innerHTML = weekdays.map((d) => `<small>周${d}</small>`).join('') + monthCells(first.getFullYear(), first.getMonth()).map((c) => {
+            const list = events.filter((e) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + e.offset).toDateString() === c.date.toDateString());
+            return `<div class="${c.inside ? '' : 'is-out'}${c.today ? ' is-today' : ''}"><b>${c.day}</b>${list.map((e) => `<p style="--c:${e.color}"><span>${e.title}</span>${e.time}</p>`).join('')}</div>`;
+          }).join('');
+        };
+        el.addEventListener('click', (event) => { const s = event.target.closest('[data-shift]')?.dataset.shift; if (s === undefined) return; offset = s === '0' ? 0 : offset + Number(s); paint(); });
+        paint();
+      },
+    },
+
+    notes: {
+      size: [820, 520], min: [560, 340],
+      view: () => shell('<div class="mac-notes" data-notes></div>', `<span class="mac-gap"></span>${group(button('compose', '新建备忘录', 'data-note-new'), button('trash', '删除', 'data-note-del'))}`, '<div class="mac-paper"><time data-note-date></time><textarea data-note aria-label="备忘录正文" spellcheck="false"></textarea></div>'),
+      bind(win) { bindNotes(win.el, $); },
+    },
+
+    music: {
+      size: [880, 560], min: [600, 400],
+      view: () => shell(`<small>资料库</small>${sideItem('clock', '最近添加', 'data-lib="recent"', '#ff2d55', true)}${sideItem('person', '艺人', 'data-lib="artist"', '#ff2d55')}${sideItem('list', '歌曲', 'data-lib="songs"', '#ff2d55')}`, '<b>最近添加</b><span class="mac-gap"></span>', `<div class="mac-albums">${['雾海之上', '双星'].map((album) => { const list = tracks.filter((t) => t.album === album); return `<section><img src="${picture(list[0].art)}" alt="" /><div><h3>${album}</h3><p>Viudira Ensemble · 2026</p>${list.map((t) => `<button type="button" data-track="${tracks.indexOf(t)}"><i></i><span>${t.title}</span><small>${timeText(t.length)}</small></button>`).join('')}</div></section>`; }).join('')}</div><footer class="mac-player os-glass" data-player></footer>`, 'is-music'),
+      bind(win) {
+        const { el } = win;
+        const host = $('[data-player]', el);
+        host.innerHTML = `<span><button type="button" data-music="previous" aria-label="上一首">${symbol('previous', 15)}</button><button type="button" data-music="toggle" aria-label="播放或暂停"></button><button type="button" data-music="next" aria-label="下一首">${symbol('next', 15)}</button></span><img alt="" /><div><b></b><small></small><i><u></u></i></div>`;
+        const bar = $('u', host);
+        const sync = (s) => {
+          $('[data-music="toggle"]', host).innerHTML = symbol(s.playing ? 'pause' : 'play', 20);
+          $('img', host).src = picture(s.track.art);
+          $('b', host).textContent = s.track.title;
+          $('small', host).textContent = `${s.track.artist} — ${s.track.album}`;
+          $$('[data-track]', el).forEach((b) => b.classList.toggle('is-playing', Number(b.dataset.track) === s.index && s.playing));
+          bar.style.transform = `scaleX(${s.position / s.track.length})`;
+        };
+        const stop = player.subscribe(sync);
+        const timer = setInterval(() => { const s = player.state; if (s.playing) bar.style.transform = `scaleX(${s.position / s.track.length})`; }, 500);
+        win.cleanup.push(stop, () => clearInterval(timer));
+        $('i', host).addEventListener('click', (event) => { const r = $('i', host).getBoundingClientRect(); player.seek(((event.clientX - r.left) / r.width) * player.state.track.length); });
+        el.addEventListener('click', (event) => { const t = event.target.closest('[data-track]'); if (t) player.play(Number(t.dataset.track)); });
+      },
+    },
+
+    terminal: {
+      size: [720, 440], min: [420, 260],
+      view: () => shell('', '<b>viudira — zsh</b>', '<div class="mac-term" data-term><div data-out></div><form><label><span data-prompt></span><input type="text" aria-label="终端输入" autocomplete="off" autocapitalize="off" spellcheck="false" /></label></form></div>', 'is-term'),
+      bind(win) { bindTerminal(win.el); },
+    },
+
+    calculator: {
+      size: [248, 372], fixed: true,
+      view: () => `<div class="mac-main is-calc"><header class="mac-bar has-lights" data-drag></header><output data-out>0</output><div class="mac-keys">${['AC', '±', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', '.', '='].map((k) => `<button type="button" data-key="${k}" class="${'÷×−+='.includes(k) ? 'is-op' : ['AC', '±', '%'].includes(k) ? 'is-fn' : ''}${k === '0' ? ' is-wide' : ''}">${k}</button>`).join('')}</div></div>`,
+      bind(win) {
+        const calc = createCalculator((text) => { $('[data-out]', win.el).textContent = text; $('[data-out]', win.el).style.fontSize = text.length > 9 ? `${Math.max(20, 44 - (text.length - 9) * 3)}px` : ''; });
+        win.el.addEventListener('click', (event) => { const k = event.target.closest('[data-key]')?.dataset.key; if (k) calc(k); });
+        win.key = (event) => {
+          const k = { Enter: '=', '*': '×', '/': '÷', '-': '−', Backspace: 'AC', c: 'AC' }[event.key] || event.key;
+          const b = $(`[data-key="${CSS.escape(k)}"]`, win.el);
+          if (!b) return false;
+          b.click();
+          b.classList.add('is-down');
+          setTimeout(() => b.classList.remove('is-down'), 110);
+          return true;
+        };
+      },
+    },
+
+    settings: {
+      size: [780, 560], min: [620, 380],
+      view: () => shell(`<div class="mac-me"><i>V</i><span><b>viudira</b><small>ViudiraTech 账户</small></span></div>${Object.entries(SETTINGS).map(([id, s]) => sideItem(s.icon, s.label, `data-section="${id}"`, s.color)).join('')}`, '<b data-title></b>', '<div class="mac-prefs" data-prefs></div>', 'is-prefs'),
+      bind(win, options) {
+        const { el } = win;
+        const host = $('[data-prefs]', el);
+        win.show = (id) => {
+          destroyLiquidGlassWithin(host);
+          $('[data-title]', el).textContent = SETTINGS[id].label;
+          $$('[data-section]', el).forEach((b) => b.classList.toggle('is-active', b.dataset.section === id));
+          host.innerHTML = SETTINGS[id].view();
+          host.scrollTop = 0;
+          mount(host);
+        };
+        el.addEventListener('click', (event) => {
+          const section = event.target.closest('[data-section]')?.dataset.section;
+          if (section) win.show(section);
+          const mode = event.target.closest('[data-appearance-pick]')?.dataset.appearancePick;
+          if (mode) appearance(mode);
+          const wall = event.target.closest('[data-wall-pick]')?.dataset.wallPick;
+          if (wall) { wallpaper(wall); $$('[data-wall-pick]', el).forEach((b) => b.classList.toggle('is-on', b.dataset.wallPick === wall)); }
+          const accent = event.target.closest('[data-accent]')?.dataset.accent;
+          if (accent) { prefs.accent = Number(accent); root.style.setProperty('--mac-accent', ACCENTS[prefs.accent]); $$('[data-accent]', el).forEach((b) => b.classList.toggle('is-on', b.dataset.accent === accent)); }
+        });
+        el.addEventListener('liquidslider:input', (event) => {
+          const key = event.target.closest('[data-setting-slider]')?.dataset.settingSlider;
+          const value = Number(event.detail?.value);
+          ({ glass: () => glassLevel(value), dockSize: () => { prefs.dockSize = value; layoutDock(); }, brightness: () => brightness(value), volume: () => player.setVolume(value / 100) })[key]?.();
+        });
+        el.addEventListener('liquidtoggle:change', (event) => {
+          const key = event.target.closest('[data-setting-toggle]')?.dataset.settingToggle;
+          const on = Boolean(event.detail?.checked);
+          ({
+            magnify: () => { prefs.magnify = on; }, autohide: () => autohide(on),
+            motion: () => { setReducedMotion(on); root.classList.toggle('is-still', on); },
+            opaque: () => root.classList.toggle('is-opaque', on), contrast: () => root.classList.toggle('is-contrast', on),
+          })[key]?.();
+          if (key in toggles) { toggles[key] = on; if (key === 'wifi') $('[data-status="wifi"]').classList.toggle('is-off', !on); }
+        });
+        win.show(options.section || 'appearance');
+      },
+      update(win, options) { if (options.section) win.show(options.section); },
+    },
+
+    about: {
+      size: [300, 440], fixed: true,
+      view: () => `<div class="mac-main is-about"><header class="mac-bar has-lights" data-drag></header><i>${symbol('logo', 74)}</i><h2>Viudira Mac</h2><p>模拟器，2026 年</p><dl><dt>芯片</dt><dd>${navigator.hardwareConcurrency || 8} 个逻辑核心</dd><dt>显示器</dt><dd>${window.screen.width} × ${window.screen.height}</dd><dt>启动磁盘</dt><dd>这个标签页</dd><dt>macOS</dt><dd>模拟的 27</dd></dl><small>界面由 ViudiraTech 手工重绘。<br />与 Apple Inc. 没有关联。</small></div>`,
+    },
+  };
+
+  const row = (label, control, hint = '') => `<div class="mac-pref"><span>${label}${hint ? `<small>${hint}</small>` : ''}</span>${control}</div>`;
+  const SETTINGS = {
+    wifi: { label: '无线局域网', icon: 'wifi', color: '#0a84ff', view: () => `<section>${row('无线局域网', macToggle({ checked: toggles.wifi, ariaLabel: '无线局域网', setting: 'wifi' }))}</section><h4>已知网络</h4><section>${row('Viudira 5G', `<em>已连接</em>${symbol('lock', 13)}${symbol('wifi', 12)}`)}${row('Lab', `${symbol('lock', 13)}${symbol('wifi', 12)}`)}</section>` },
+    bluetooth: { label: '蓝牙', icon: 'bluetooth', color: '#0a84ff', view: () => `<section>${row('蓝牙', macToggle({ checked: toggles.bluetooth, ariaLabel: '蓝牙', setting: 'bluetooth' }))}</section><h4>我的设备</h4><section>${row('机械键盘', '<em>已连接</em>')}${row('触控板', '<em>已连接</em>')}</section>` },
+    appearance: { label: '外观', icon: 'appearance', color: '#1c1c1e', view: () => `<section><div class="mac-looks">${[['light', '浅色'], ['dark', '深色']].map(([id, label]) => `<button type="button" data-appearance-pick="${id}" class="is-${id}${root.dataset.appearance === id ? ' is-on' : ''}"><i style="background-image:url(${picture(WALLPAPERS[prefs.wallpaper][id])})"><u></u></i>${label}</button>`).join('')}</div>${row('强调色', `<div class="mac-accents">${ACCENTS.map((c, i) => `<button type="button" data-accent="${i}" class="${i === prefs.accent ? 'is-on' : ''}" style="--c:${c}" aria-label="强调色 ${i + 1}"></button>`).join('')}</div>`)}</section><h4>Liquid Glass</h4><section>${row('透明度', `<div class="mac-range"><small>通透</small>${macSlider({ value: prefs.glass, ariaLabel: 'Liquid Glass 透明度', setting: 'glass' })}<small>着色</small></div>`, '菜单、面板与边栏会随之变化')}</section>` },
+    wallpaper: { label: '墙纸', icon: 'photo', color: '#32ade6', view: () => `<section><div class="mac-walls">${Object.entries(WALLPAPERS).map(([id, w]) => `<button type="button" data-wall-pick="${id}" class="${prefs.wallpaper === id ? 'is-on' : ''}"><img src="${picture(w[root.dataset.appearance])}" alt="" />${w.label}</button>`).join('')}</div></section>` },
+    dock: { label: '桌面与程序坞', icon: 'dock', color: '#1c1c1e', view: () => `<section>${row('大小', `<div class="mac-range">${macSlider({ value: prefs.dockSize, min: 38, max: 72, ariaLabel: '程序坞大小', setting: 'dockSize' })}</div>`)}${row('放大', macToggle({ checked: prefs.magnify, ariaLabel: '放大', setting: 'magnify' }))}${row('自动隐藏和显示程序坞', macToggle({ checked: prefs.autohide, ariaLabel: '自动隐藏程序坞', setting: 'autohide' }))}</section>` },
+    display: { label: '显示器', icon: 'sun', color: '#0a84ff', view: () => `<section>${row('亮度', `<div class="mac-range">${macSlider({ value: prefs.brightness, min: 20, ariaLabel: '亮度', setting: 'brightness' })}</div>`)}${row('分辨率', `<em>${root.clientWidth} × ${root.clientHeight}</em>`)}</section>` },
+    sound: { label: '声音', icon: 'speaker', color: '#ff2d55', view: () => `<section>${row('输出音量', `<div class="mac-range">${macSlider({ value: Math.round(player.state.volume * 100), ariaLabel: '输出音量', setting: 'volume' })}</div>`)}</section>` },
+    access: { label: '辅助功能', icon: 'person', color: '#0a84ff', view: () => `<section>${row('减弱动态效果', macToggle({ checked: root.classList.contains('is-still'), ariaLabel: '减弱动态效果', setting: 'motion' }))}${row('降低透明度', macToggle({ checked: root.classList.contains('is-opaque'), ariaLabel: '降低透明度', setting: 'opaque' }))}${row('增强对比度', macToggle({ checked: root.classList.contains('is-contrast'), ariaLabel: '增强对比度', setting: 'contrast' }))}</section>` },
+  };
+
+  function bindTerminal(el) {
+    const out = $('[data-out]', el);
+    const input = $('input', el);
+    const term = $('[data-term]', el);
+    const history = [];
+    let at = 0;
+    let path = [];
+    const prompt = () => `<i>viudira@mac</i> <b>${path.length ? path[path.length - 1] : '~'}</b> %`;
+    const print = (html) => { const line = document.createElement('div'); line.innerHTML = html; out.append(line); };
+    const here = () => nodeAt(path);
+    const find = (name = '') => name.split('/').filter((s) => s && s !== '.' && s !== '~').reduce((node, part) => node?.children?.find((c) => c.name.toLowerCase() === part.toLowerCase()), here());
+    const bar = (value) => `${'█'.repeat(Math.round(value / 5))}${'░'.repeat(20 - Math.round(value / 5))}`;
+    const boot = ['Limine 引导完成', '页表就绪', '中断控制器就绪', '调度器启动', '挂载根文件系统', '执行 /sbin/init'];
+    const commands = {
+      help: () => '文件　 ls  cd  pwd  cat  tree  open\n系统　 uname  date  whoami  neofetch  history  clear  exit\n内核　 strictabi  boot',
+      ls: ([name]) => { const node = name ? find(name) : here(); return node ? (node.children ? node.children.map((c) => (c.children ? `<b>${c.name}</b>` : escapeHtml(c.name))).join('　') : escapeHtml(node.name)) : `ls: ${escapeHtml(name)}: No such file or directory`; },
+      cd: ([name]) => { if (!name || name === '~') { path = []; return ''; } if (name === '..') { path = path.slice(0, -1); return ''; } const node = find(name); if (!node?.children) return `cd: no such file or directory: ${escapeHtml(name)}`; const parts = name.split('/').filter((s) => s && s !== '.'); path = [...path, ...parts.map((p, i) => find(parts.slice(0, i + 1).join('/')).name)]; return ''; },
+      pwd: () => ['/Users/viudira', ...path].join('/'),
+      cat: ([name]) => { const node = name && find(name); return node?.text ? escapeHtml(node.text) : `cat: ${escapeHtml(name || '')}: ${node?.children ? 'Is a directory' : node ? '二进制文件，试试 open' : 'No such file or directory'}`; },
+      tree: () => { const rows = ['.']; const step = (node, pre) => node.children?.forEach((c, i, l) => { const last = i === l.length - 1; rows.push(`${pre}${last ? '└── ' : '├── '}${c.children ? `<b>${c.name}</b>` : escapeHtml(c.name)}`); step(c, pre + (last ? '    ' : '│   ')); }); step(here(), ''); return rows.join('\n'); },
+      open: ([name]) => { const node = name && find(name); if (node) { if (node.children) open('finder', { path: [...path, node.name] }); else quickLook(node); return ''; } const id = Object.keys(APPS).find((k) => k === (name || '').toLowerCase()); if (id) { launch(id); return ''; } return `用法：open &lt;文件或 App&gt;，例如 open music`; },
+      uname: () => 'Darwin mac 27.0.0 (simulated) wasm32',
+      whoami: () => 'viudira',
+      date: () => new Date().toString(),
+      history: () => history.map((h, i) => `${String(i + 1).padStart(4)}  ${escapeHtml(h)}`).join('\n'),
+      neofetch: () => `<pre class="mac-fetch"><i>██╗   ██╗\n██║   ██║\n██║   ██║\n╚██╗ ██╔╝\n ╚████╔╝ \n  ╚═══╝  </i><span><b>viudira</b>@<b>mac</b>\n-----------\n<b>OS</b>      macOS 27（模拟）\n<b>Host</b>    ViudiraTech/web\n<b>Shell</b>   zsh\n<b>CPU</b>     ${navigator.hardwareConcurrency || 8} 核\n<b>Theme</b>   ${root.dataset.appearance === 'dark' ? '深色' : '浅色'}</span></pre>`,
+      strictabi: () => `${BENCHMARK.suite}　${BENCHMARK.date}　${BENCHMARK.tests} 项测试\n${BENCHMARK.targets.map((t) => `${t.name.padEnd(14)} ${bar(t.index)} ${t.index.toFixed(2)}`).join('\n')}`,
+      boot: () => { boot.forEach((line, i) => setTimeout(() => { print(`[<u> OK </u>] ${line}`); term.scrollTop = term.scrollHeight; }, 180 * (i + 1))); return '演示：Uinxed-Kernel 的启动顺序'; },
+      echo: (args) => escapeHtml(args.join(' ')),
+      sudo: () => 'viudira 不在 sudoers 文件中。此事不会被报告。',
+      exit: () => { const win = wins.get('terminal'); if (win) close(win); return ''; },
+    };
+    print(`上次登录：${dateText()} ${clockText()}　输入 help 查看命令`);
+    const refresh = () => { $('[data-prompt]', el).innerHTML = prompt(); term.scrollTop = term.scrollHeight; };
+    $('form', el).addEventListener('submit', (event) => {
       event.preventDefault();
-      const windows=[...root.querySelectorAll('[data-macos-window]')].filter(el=>!el.classList.contains('is-hidden'));
-      if(!windows.length)return;
-      const active=windows.findIndex(el=>el.classList.contains('is-front'));
-      bringToFront(root,windows[(active+1+windows.length)%windows.length]);
-    }
-  };
-  document.addEventListener('keydown', keyHandler);
+      const raw = input.value.trim();
+      print(`${prompt()} ${escapeHtml(raw)}`);
+      input.value = '';
+      if (raw) {
+        history.push(raw);
+        at = history.length;
+        const [name, ...args] = raw.split(/\s+/);
+        if (name === 'clear') out.innerHTML = '';
+        else { const text = commands[name] ? commands[name](args) : `zsh: command not found: ${escapeHtml(name)}`; if (text) print(text); }
+      }
+      refresh();
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); at = clamp(at + (event.key === 'ArrowUp' ? -1 : 1), 0, history.length); input.value = history[at] || ''; }
+      if (event.key === 'Tab') { event.preventDefault(); const parts = input.value.split(/\s+/); const last = parts.pop(); const hit = [...(parts.length ? here().children.map((c) => c.name) : Object.keys(commands))].find((n) => n.toLowerCase().startsWith(last.toLowerCase())); if (hit) input.value = [...parts, hit].join(' '); }
+    });
+    term.addEventListener('click', () => { if (!getSelection().toString()) input.focus(); });
+    refresh();
+    setTimeout(() => input.focus(), 60);
+  }
 
-  const clock = root.querySelector('[data-macos-clock]');
-  const updateClock = () => {
-    if (!root.isConnected) return false;
-    const now = new Date(); if (clock) clock.textContent = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(now); const widgetTime = root.querySelector('[data-macos-widget-time]'); if (widgetTime) widgetTime.textContent = now.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}); return true;
-  };
-  updateClock(); const timer = setInterval(() => { if (!updateClock()) clearInterval(timer); }, 15000);
+  /* Global wiring ---------------------------------------------------------- */
+  root.addEventListener('pointerdown', (event) => {
+    if (panel && !panel.element.contains(event.target) && !event.target.closest('[data-status],[data-dock-app="apps"]')) closePanel();
+    if (mission && !event.target.closest('.mac-window,.mac-dock,.mac-menubar')) setMission(false);
+  }, true);
+  root.addEventListener('click', (event) => {
+    const status = event.target.closest('[data-status]')?.dataset.status;
+    if (status) ({ control: controlCenter, spotlight, notifications, wifi: () => open('settings', { section: 'wifi' }) })[status]?.();
+    const music = event.target.closest('[data-music]')?.dataset.music;
+    if (music) player[music]();
+  });
+  document.addEventListener('keydown', (event) => {
+    const el = $('[data-cover]');
+    if (!el.hidden) { if (!el.classList.contains('is-boot')) lift(); event.preventDefault(); return; }
+    const typing = event.target.matches?.('input,textarea');
+    const mod = event.metaKey || event.ctrlKey;
+    const win = front();
+    if ((mod && event.code === 'Space') || (mod && event.key.toLowerCase() === 'k')) { event.preventDefault(); spotlight(); return; }
+    if (event.key === 'F3' || (event.ctrlKey && event.key === 'ArrowUp')) { event.preventDefault(); setMission(!mission); return; }
+    if (event.key === 'Escape') { if (mission) setMission(false); else closePanel(); return; }
+    if (mod && event.key.toLowerCase() === 'm' && win) { event.preventDefault(); minimize(win); return; }
+    if (mod && event.key.toLowerCase() === 'w' && win) { event.preventDefault(); close(win); return; }
+    if (!typing && !mod && !panel && win?.key?.(event)) event.preventDefault();
+  }, { signal });
+  window.addEventListener('resize', perFrame(() => {
+    layoutDock();
+    wins.forEach((win) => {
+      if (win.tiled) win.rect = zone(win.tiled);
+      else win.rect = { ...win.rect, x: clamp(win.rect.x, 80 - win.rect.w, root.clientWidth - 80), y: clamp(win.rect.y, MENU_H, root.clientHeight - 60) };
+      place(win);
+    });
+  }), { signal });
 
-  updateDockRunning(root);
-  requestAnimationFrame(() => root.classList.add('is-ready'));
+  const hands = Object.fromEntries($$('[data-hand]').map((el) => [el.dataset.hand, el]));
+  let minute = -1;
+  const tick = () => {
+    if (!root.isConnected) { life.abort(); clearInterval(timer); player.stop(); setReducedMotion(false); return; }
+    const now = new Date();
+    if (now.getMinutes() === minute) return;
+    minute = now.getMinutes();
+    $('[data-clock]').textContent = `${dateText(now).replace('星期', '周')} ${clockText(now)}`;
+    const sec = now.getSeconds();
+    hands.h.style.transform = `rotate(${(now.getHours() % 12) * 30 + minute / 2}deg)`;
+    hands.m.style.transform = `rotate(${minute * 6}deg)`;
+    hands.s.style.setProperty('--from', `${sec * 6}deg`);
+  };
+  const timer = setInterval(tick, 1000);
+  tick();
+
+  requestAnimationFrame(() => {
+    root.classList.add('is-ready');
+    open('finder');
+    setTimeout(() => { if (root.isConnected) banner('欢迎使用 macOS 27 模拟器', '把窗口拖到屏幕边缘试试平铺。F3 打开调度中心。', 'finder', () => open('messages')); }, 1500);
+  });
+}
+
+/* App helpers -------------------------------------------------------------- */
+function iconOf(node) {
+  if (node.app) return appIconUrl(node.app);
+  if (node.image) return picture(node.image);
+  return node.children ? fileIconUrl('folder') : fileIconUrl('sheet', (node.ext || 'TXT').slice(0, 4));
+}
+
+function bindChat(el, $) {
+  let current = conversations[0];
+  const people = $('[data-people]', el);
+  const chat = $('[data-chat]', el);
+  const input = $('.mac-compose input', el);
+  const bubble = ([side, text], last) => `<p class="is-${side}${last ? ' has-tail' : ''}">${escapeHtml(text)}</p>`;
+  const paint = () => {
+    $('[data-title]', el).textContent = current.name;
+    people.innerHTML = conversations.map((c) => `<button type="button" data-person="${c.id}" class="${c === current ? 'is-active' : ''}"><i style="background:linear-gradient(${c.color})">${c.name[0]}</i><span><b>${c.name}</b><small>${escapeHtml(c.messages[c.messages.length - 1][1])}</small></span><time>${c.time}</time></button>`).join('');
+    chat.innerHTML = `<time>今天 ${clockText()}</time>${current.messages.map((m, i, list) => bubble(m, list[i + 1]?.[0] !== m[0])).join('')}`;
+    chat.scrollTop = chat.scrollHeight;
+  };
+  const push = (side, text) => {
+    current.messages.push([side, text]);
+    paint();
+    animate(chat.lastElementChild, [{ transform: side === 'out' ? 'translateY(34px) scale(.8)' : 'scale(.7)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], { response: 0.36, damping: 0.74 });
+  };
+  people.addEventListener('click', (event) => { const id = event.target.closest('[data-person]')?.dataset.person; if (id) { current = conversations.find((c) => c.id === id); paint(); } });
+  $('.mac-compose', el).addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    push('out', text);
+    const to = current;
+    to.turn = to.turn || 0;
+    setTimeout(() => { if (current !== to || !chat.isConnected) return; chat.insertAdjacentHTML('beforeend', '<p class="is-in is-typing"><i></i><i></i><i></i></p>'); chat.scrollTop = chat.scrollHeight; }, 600);
+    setTimeout(() => { if (!chat.isConnected) return; const reply = to.replies[to.turn % to.replies.length]; to.turn += 1; if (current === to) push('in', reply); else { to.messages.push(['in', reply]); paint(); } }, 1900);
+  });
+  paint();
+}
+
+function bindNotes(el, $) {
+  const list = noteStore.load();
+  let current = list[0];
+  const area = $('[data-note]', el);
+  const host = $('[data-notes]', el);
+  const save = () => noteStore.save(list);
+  const items = () => { host.innerHTML = list.map((n, i) => `<button type="button" data-n="${i}" class="${n === current ? 'is-active' : ''}"><b>${escapeHtml(n.title || '新备忘录')}</b><small>${n.date}　${escapeHtml((n.body || '无附加文本').split('\n')[0].slice(0, 22))}</small></button>`).join(''); };
+  const paint = () => { items(); area.value = current ? `${current.title}\n${current.body}` : ''; $('[data-note-date]', el).textContent = current?.date || ''; };
+  area.addEventListener('input', () => { if (!current) return; const [title, ...rest] = area.value.split('\n'); current.title = title; current.body = rest.join('\n'); current.date = `今天 ${clockText()}`; save(); items(); });
+  el.addEventListener('click', (event) => {
+    const n = event.target.closest('[data-n]')?.dataset.n;
+    if (n !== undefined) { current = list[n]; paint(); }
+    if (event.target.closest('[data-note-new]')) { current = { id: String(Date.now()), title: '', body: '', date: `今天 ${clockText()}` }; list.unshift(current); save(); paint(); area.focus(); }
+    if (event.target.closest('[data-note-del]') && current) { list.splice(list.indexOf(current), 1); current = list[0]; save(); paint(); }
+  });
+  paint();
 }
