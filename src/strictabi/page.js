@@ -5,6 +5,7 @@
 // animations and observers.
 
 import { parseCsv } from './csv.js';
+import { phrases } from '../utils/phrases.js';
 import { barChart, bindTooltips, esc, lineChart, markerSvg, radarChart } from './charts.js';
 import { startHero, worldStill } from './hero-start.js';
 import { CSV_KEY, gainTable } from './scoring.js';
@@ -165,6 +166,7 @@ function render(ctx, kernelId) {
   const T = (id) => {
     const t = { ...M.targets[id], ...E.targets[id], id };
     if (light && t.colorLight) t.color = t.colorLight;
+    if (t.kind === 'baseline') t.display = 'Linux';
     return t;
   };
   const K = T(kernelId);
@@ -202,23 +204,21 @@ function render(ctx, kernelId) {
   const shortName = (t) => t.display.replace('-Kernel', '');
   const verdict =
     K.index === O.index
-      ? `${K.display} 目前拿到 ${n2(K.index)} 分（Linux 为 100），与${otherIntro.compareLabel}持平。`
-      : K.index < O.index
-        ? `${K.display} 目前拿到 ${n2(K.index)} 分（Linux 为 100），覆盖还不如${otherIntro.compareLabel}全面（${n2(O.index)} 分）。`
-        : `${K.display} 目前拿到 ${n2(K.index)} 分（Linux 为 100），比${otherIntro.compareLabel}更全面（${n2(O.index)} 分）。`;
+      ? `${K.display} 的总指数为 ${n2(K.index)}（真实的 Linux 为 100），与${otherIntro.compareLabel} 相同。`
+      : `${K.display} 的总指数为 ${n2(K.index)}，${K.index === B.index ? '与真实的 Linux 持平' : '真实的 Linux 为 100'}。${otherIntro.compareLabel} 为 ${n2(O.index)}。`;
   const gatePlain = rawBlocked.length
-    ? `${K.display} 其实已经满足 ${rawBlocked.join('、')} 的要求，但 ${blocker} 还差 ${blockerFails} 项，所以暂时停在 ${K.highestGate}。`
+    ? `${K.display} 已满足 ${rawBlocked.join('、')} 的要求，但 ${blocker} 仍差 ${blockerFails} 项，因此目前停在 ${K.highestGate}。`
     : blocker
-      ? `${K.display} 目前停在 ${K.highestGate}，要过 ${blocker} 还差 ${blockerFails} 项。`
+      ? `${K.display} 目前停在 ${K.highestGate}，距离 ${blocker} 还差 ${blockerFails} 项。`
       : `${K.display} 已通过全部门槛。`;
   const bootS = (K.performance.bootToAgentMs / 1000).toFixed(1);
   const bootPct = Math.round(K.performance.bootRatio * 100);
   const rebootOk = K.reboot.filter((r) => r.ok).length;
-  const runPlain = `从开机到能接受评测指令，${shortName(K)} 用了 ${bootS} 秒，约为 Linux 的 ${bootPct}%；连续重启 ${K.reboot.length} 次，${rebootOk === K.reboot.length ? '全部成功' : `${rebootOk} 次成功`}。${
+  const runPlain = `从开机到可以接受评测指令，${shortName(K)} 用时 ${bootS} 秒，约为 Linux 的 ${bootPct}%。连续重启 ${K.reboot.length} 次，${rebootOk === K.reboot.length ? '全部成功' : `${rebootOk} 次成功`}。${
     K.performance.lmbenchSyscallUs == null
-      ? '由于这次的运行环境很精简，没有测系统调用延迟。'
-      : `单次系统调用延迟 ${K.performance.lmbenchSyscallUs} 微秒，约为 Linux 的 ${Math.round(K.performance.lmbenchRatio * 100)}%。`
-  }这些数字只作参考，不计入总分。`;
+      ? '这次的运行环境较为精简，因此没有测量系统调用延迟。'
+      : `单次系统调用延迟为 ${K.performance.lmbenchSyscallUs} 微秒，约为 Linux 的 ${Math.round(K.performance.lmbenchRatio * 100)}%。`
+  }这些结果仅供参考，不计入总指数。`;
 
   /* ---------- hero ---------- */
   const heroPause = document.createElement('button');
@@ -227,49 +227,65 @@ function render(ctx, kernelId) {
   $('.sa-hero').append(heroPause);
   cleanups.push(startHero($('#hero-art'), $('.sa-hero'), heroPause, kernelId === 'uinxed-kernel' ? 'uinxed' : 'spaceos', { still: kernelId }));
 
+  /* The opening runs under the header, which keeps a light-on-dark palette
+     until the reader has scrolled past the picture. */
+  const hero = $('.sa-hero');
+  const overHero = () => {
+    const header = document.querySelector('.site-header, .site-nav')?.offsetHeight || 64;
+    document.documentElement.dataset.overStage = hero.getBoundingClientRect().bottom > header ? 'dark' : 'off';
+  };
+  overHero();
+  window.addEventListener('scroll', overHero, { passive: true });
+  window.addEventListener('resize', overHero, { passive: true });
+  cleanups.push(() => {
+    window.removeEventListener('scroll', overHero);
+    window.removeEventListener('resize', overHero);
+    delete document.documentElement.dataset.overStage;
+  });
+
   /* ---------- article ---------- */
   const art = $('#article');
   art.style.setProperty('--accent', K.color);
   art.innerHTML = `
 <section class="sa-section sa-section--first" id="sa-overview" data-toc="概览">
   <p class="sa-eyebrow">${esc(intro.eyebrow)}</p>
-  <h2 class="sa-display">${esc(intro.headline)}</h2>
+  <h2 class="sa-display">${phrases(esc(intro.headline))}</h2>
   <p class="sa-lede">${esc(intro.lede)}</p>
   <div class="sa-cards" id="target-cards"></div>
   <p class="sa-updated">数据更新于 ${esc(cst(E.updatedAt))} · ${esc(M.suite.id)}</p>
 </section>
 
-<section class="sa-section" id="sa-eval" data-toc="离 Linux 还有多远">
-  <h2>离 Linux 还有多远</h2>
-  <p>我们用 Kernel Analysis 平台上的 StrictABI 基准，把 ${esc(K.display)} 和真实的 Linux 内核放进同一台虚拟机、同一套系统文件里，逐项检查 64 个接口是否和 Linux 表现一致。</p>
+<section class="sa-section" id="sa-eval" data-toc="评测">
+  <h2>以真实的 Linux 为标尺</h2>
+  <p>StrictABI 是 Kernel Analysis 平台上的兼容性基准。它把 ${esc(K.display)} 与真实的 Linux 放进同样的虚拟机，使用同一份系统文件，逐项比对 64 个接口的行为。</p>
   <p><strong>${esc(verdict)}</strong>${esc(intro.plainGap)}</p>
 
-  <h3 id="sa-dims" data-toc="四个方面" data-sub>四个方面</h3>
-  <p>StrictABI 从四个方面打分：系统调用占 45%，内核接口占 35%，能否启动 systemd 占 10%，长时间运行是否稳定占 10%。${esc(K.display)} 的系统调用通过了 ${K.dimensions.A.passed}/${K.dimensions.A.total} 项，稳定性测试通过了 ${K.dimensions.E.passed}/${K.dimensions.E.total} 项。</p>
+  <h3 id="sa-dims" data-toc="四个维度" data-sub>四个维度</h3>
+  <p>总指数由四个维度构成：系统调用占 45%，内核接口占 35%，启动 systemd 与持续运行的稳定性各占 10%。${esc(K.display)} 通过了 ${K.dimensions.A.passed}/${K.dimensions.A.total} 项系统调用测试，以及 ${K.dimensions.E.passed}/${K.dimensions.E.total} 项稳定性测试。</p>
   <div class="sa-figure" id="fig-dims"></div>
 
   <h3 id="sa-gates" data-toc="四道门槛" data-sub>四道门槛</h3>
-  <p>分数之外，我们还设了四道必须依次通过的门槛：能跑最基本的程序（L1）、能跑常用的命令行工具（L2）、能启动 systemd（L3）、支持容器隔离（L4）。${esc(gatePlain)}</p>
+  <p>分数之外，还有四道必须依次通过的门槛：运行最基本的程序（L1），运行常用的命令行工具（L2），启动 systemd（L3），支持容器隔离（L4）。${esc(gatePlain)}</p>
   <div class="sa-figure" id="fig-gates"></div>
 
   <h3 id="sa-run" data-toc="启动与稳定" data-sub>启动与稳定</h3>
   <p>${esc(runPlain)}</p>
   <div class="sa-figure" id="fig-run"></div>
 
-  <h3 id="sa-evo" data-toc="当天的进步" data-sub>当天的进步</h3>
+  <h3 id="sa-evo" data-toc="一天之内" data-sub>一天之内</h3>
   <p>${esc(intro.plainEvolution)}</p>
   <div class="sa-figure" id="fig-evo"></div>
 </section>
 
-<section class="sa-section" id="sa-fixes" data-toc="接下来要修的">
-  <h2>接下来要修的</h2>
+<section class="sa-section" id="sa-fixes" data-toc="接下来">
+  <h2>接下来</h2>
   <p>${esc(intro.plainFixes)}</p>
   <div id="fixes"></div>
 </section>
 
 <section class="sa-section" id="sa-full" data-toc="完整评测数据">
   <h2>完整评测数据</h2>
-  <p>三方逐项对照、64 项测试结果、计分规则、镜像校验与更新日志都在这里，数据直接来自 KA 官方结果文件。</p>
+  <p>三方逐项对照、64 项测试结果、计分规则、镜像校验与更新日志。数据直接来自 Kernel Analysis 的官方结果文件。</p>
   <details class="sa-details sa-wide">
     <summary>展开完整评测数据</summary>
     <div class="sa-details__body">
@@ -335,11 +351,11 @@ function render(ctx, kernelId) {
 /* ---------- overview cards (reference: three product cards) ---------- */
 function renderCards(list, K) {
   const blurb = {
-    'linux-baseline': '真实的 Linux 内核，作为满分参照。',
-    'spaceos-9': 'Rust 编写的研究平台，新能力先在这里跑通。',
-    'uinxed-kernel': 'C 编写的社区旗舰，吸收验证过的技术。',
+    'linux-baseline': '真实的 Linux 内核，满分的参照。',
+    'spaceos-9': '用 Rust 编写。新的能力，先在这里成立。',
+    'uinxed-kernel': '用 C 编写。经过验证的技术，最终汇入这里。',
   };
-  const eyebrow = { 'linux-baseline': '参照系', 'spaceos-9': '研究平台', 'uinxed-kernel': '社区旗舰' };
+  const eyebrow = { 'linux-baseline': '参照', 'spaceos-9': '研究平台', 'uinxed-kernel': '社区旗舰' };
   const root = $('#target-cards');
   root.innerHTML = list
     .map(
@@ -361,10 +377,10 @@ function renderCompare({ K, O, B, E, intro, otherIntro, v2K, v2O, suiteShort, ma
   const gap = /[A-Za-z0-9)]$/.test(otherIntro.compareLabel) ? ' ' : '';
   const lead =
     K.index === O.index
-      ? `${K.display} 与${otherIntro.compareLabel}${gap}目前的 Linux ABI 覆盖持平`
+      ? `${K.display} 与${otherIntro.compareLabel}${gap}的 Linux ABI 覆盖相同`
       : K.index > O.index
-        ? `${K.display} 目前的 Linux ABI 覆盖比${otherIntro.compareLabel}${gap}更全面`
-        : `${K.display} 目前的 Linux ABI 覆盖还不如${otherIntro.compareLabel}${gap}全面`;
+        ? `${K.display} 的 Linux ABI 覆盖比${otherIntro.compareLabel}${gap}更完整`
+        : `${K.display} 的 Linux ABI 覆盖尚不及${otherIntro.compareLabel}${gap}完整`;
   const dims = DIMS.map((d) => `${d} 维度 ${K.dimensions[d].passed}/${K.dimensions[d].total} 对 ${O.dimensions[d].passed}/${O.dimensions[d].total}`).join('，');
   const numbers = `StrictABI-${suiteShort} 相对总指数 ${n2(K.index)} 对 ${n2(O.index)}${v2K ? `（v0.2 换算 ${n2(v2K.index)}* 对 ${n2(v2O.index)}*）` : ''}，原始 stable 通过率 ${n2(K.rawIndex)} 对 ${n2(O.rawIndex)}；${dims}。两者距 Linux 基线（${n2(B.index)}）分别还差 ${n2(B.index - K.index)} 与 ${n2(B.index - O.index)}。`;
   const onlyO = matrix.filter((r) => statusOf(r, ko) === 'pass' && statusOf(r, kk) !== 'pass');
@@ -475,7 +491,7 @@ function renderRun(list) {
   let stressor = 'cpu';
   const STRESS = { cpu: '计算', vm: '内存', hdd: '磁盘读写', switch: '任务切换' };
   const pctOfLinux = (r) => `Linux 的 ${Math.round(r * 100)}%`;
-  root.innerHTML = `${seg('run', [['boot', '启动速度'], ['lm', '系统调用速度'], ['stress', '压力测试'], ['reboot', '连续重启']], tab)}
+  root.innerHTML = `${seg('run', [['boot', '启动'], ['lm', '系统调用'], ['stress', '压力测试'], ['reboot', '连续重启']], tab)}
 <div class="sa-card">
   <div class="sa-card__head"><h4 class="sa-card__title" id="run-title"></h4>${KA_MARK}</div>
   <div class="sa-card__tools" id="run-tools" hidden>${seg('stressor', ['cpu', 'vm', 'hdd', 'switch'].map((s) => [s, STRESS[s]]), stressor, true)}</div>
@@ -553,7 +569,7 @@ function renderRun(list) {
   const rebootLines = (w) =>
     lineChart({
       width: w,
-      xCats: [1, 2, 3, 4, 5].map((i) => ({ label: `第 ${i} 次` })),
+      xCats: [1, 2, 3, 4, 5].map((i) => ({ label: `第 ${i} 次`, short: [`${i}`] })),
       series: pair.map((t) => ({
         label: t.display,
         color: t.color,
@@ -578,26 +594,26 @@ function renderRun(list) {
     const stressFail = pair.filter((t) => t.stress[stressor].result !== 'pass');
     const name = (t) => t.display.replace('-Kernel', '');
     title.innerHTML = {
-      boot: '从开机到可以工作要多久（越短越好）',
-      lm: '做一次系统调用要多久（越短越好）',
-      stress: `${esc(STRESS[stressor])}压力测试：15 秒内完成的操作次数（越多越好）${stressFail.map((t) => ` <span class="sa-tag" style="color:var(--sa-fail)">${esc(name(t))} 未通过</span>`).join('')}`,
-      reboot: '连续重启 5 次，每次要多久（越短越好）',
+      boot: '从开机到可以工作的时间，越短越好',
+      lm: '完成一次系统调用的时间，越短越好',
+      stress: `${esc(STRESS[stressor])}压力测试：15 秒内完成的操作次数，越多越好${stressFail.map((t) => ` <span class="sa-tag" style="color:var(--sa-fail)">${esc(name(t))} 未通过</span>`).join('')}`,
+      reboot: '连续重启 5 次，每次所需的时间，越短越好',
     }[tab];
     const failText = stressFail
-      .map((t) => `${name(t)} 在 ${t.stress[stressor].metrics[0].realTimeS.toFixed(2)} 秒时就报错退出，三轮都一样，所以记为未通过。`)
+      .map((t) => `${name(t)} 在 ${t.stress[stressor].metrics[0].realTimeS.toFixed(2)} 秒时报错退出，三轮结果相同，因此记为未通过。`)
       .join('');
     cap.textContent = {
-      boot: '从虚拟机开机，到系统能接受评测指令为止。几家的启动方式不同，这个数字只作参考，不计入总分。',
+      boot: '从虚拟机开机，到系统可以接受评测指令为止。三方的启动方式不同，因此仅供参考，不计入总指数。',
       lm: pair.some((t) => t.performance.lmbenchSyscallUs == null)
-        ? '用 lmbench 测一次最简单的系统调用。Uinxed 这次运行在精简环境里，缺少测试工具需要的运行库，所以没有测，不代表是 0。'
-        : '用 lmbench 测一次最简单的系统调用。只作参考，不计入总分。',
-      stress: `让系统连续 15 秒满负荷做${STRESS[stressor]}，看它能否扛住、完成了多少次操作。${failText || '三方都顺利跑完。'}鼠标悬停可查看每一轮的结果。`,
+        ? '使用 lmbench 测量最简单的一次系统调用。Uinxed 这次运行在精简环境中，缺少测试工具所需的运行库，因此没有测量，并不代表结果为 0。'
+        : '使用 lmbench 测量最简单的一次系统调用。仅供参考，不计入总指数。',
+      stress: `让系统连续 15 秒满负荷执行${STRESS[stressor]}，记录它能否坚持到最后，以及完成了多少次操作。${failText || '三方均完整运行。'}悬停或轻点图表，可查看每一轮的结果。`,
       reboot: `连续重启 5 次，记录每次重新就绪的时间。${pair
         .map((t) => {
           const bad = t.reboot.find((r) => !r.ok);
           return bad ? `${name(t)} 第 ${bad.cycle} 次重启 ${(bad.ms / 1000).toFixed(1)} 秒仍未就绪，判为超时` : `${name(t)} ${t.reboot.filter((r) => r.ok).length}/5 次成功`;
         })
-        .join('，')}。${pair.some((t) => t.reboot.some((r) => !r.ok) && t.kind === 'baseline') ? '因为 Linux 基线这项没通过，按规则本版重启不计入三方的总分。' : ''}`,
+        .join('，')}。${pair.some((t) => t.reboot.some((r) => !r.ok) && t.kind === 'baseline') ? '由于 Linux 也没有通过这一项，按规则，本版重启测试不计入三方的总指数。' : ''}`,
     }[tab];
     c.draw();
   };
@@ -656,7 +672,7 @@ function renderFixes(E, v02, K, { gainOf, rows, members, blocker }) {
       : ''
   }
 <${ranked ? 'ol' : 'ul'} class="sa-fixes">${items.map(item).join('')}</${ranked ? 'ol' : 'ul'}>
-<p class="sa-footnote">${esc(projected ? '* 按新版评测规则（v0.2）换算：其余项沿用正式结果，完整重测还没跑。' : f.footnote && f.computeGains ? f.footnote : '这些问题都是本次评测实际观察到的；鼠标悬停可查看对应测试和具体报错。')}</p>`;
+<p class="sa-footnote">${esc(projected ? '* 按 v0.2 评测规则换算：其余项沿用正式结果，尚未完整重测。' : f.footnote && f.computeGains ? f.footnote : '以上问题均来自本次评测的实际观察。悬停或轻点任意一项，可查看对应的测试与报错。')}</p>`;
 }
 
 /* ---------- footer ---------- */
@@ -682,11 +698,11 @@ function renderDims(targets) {
   let metric = 'score';
   root.innerHTML = `${seg('view', [['bars', '柱状图'], ['radar', '雷达图']], view)}
 <div class="sa-card">
-  <div class="sa-card__head"><h4 class="sa-card__title">四个方面的得分</h4>${KA_MARK}</div>
+  <div class="sa-card__head"><h4 class="sa-card__title">四个维度的得分</h4>${KA_MARK}</div>
   <div class="sa-card__tools">${seg('metric', [['score', '以 Linux 为 100'], ['rawScore', '通过比例']], metric, true)}</div>
   ${legend(targets.map((t) => ({ svg: swatch(t.color, t.kind === 'baseline'), label: t.display })))}
   <div class="sa-chart" id="dims-chart"></div>
-  <p class="sa-caption">每项测试跑三轮、取多数结果，分数以真实 Linux 为 100 换算。还没写好的测试（如命名空间、cgroup）对三方都算未通过。</p>
+  <p class="sa-caption">每项测试运行三轮，取多数结果，并以真实的 Linux 为 100 换算。尚未写好的测试（如命名空间与 cgroup）对三方均计为未通过。</p>
 </div>`;
   const tip = (t, d) => {
     const x = t.dimensions[d];
@@ -752,15 +768,15 @@ function renderGates(targets, E, matrix) {
     const eff = t.gates[L.id];
     const list = failing.length ? `<br><span class="k">未通过：</span>${failing.map((x) => `<code>${esc(x)}</code>`).join('、')}` : '';
     const tipHtml = `<b>${esc(t.display)} · ${L.id} ${esc(L.name)}</b><br><span class="k">原始判定</span> ${raw ? 'PASS' : '未通过'} · <span class="k">连续规则后</span> ${eff ? 'PASS' : '未通过'}${list}`;
-    if (eff) return `<td class="is-pass" data-tip="${esc(tipHtml)}" tabindex="0"><b>达成</b></td>`;
-    if (raw) return `<td class="is-blocked" data-tip="${esc(tipHtml)}" tabindex="0"><b>已满足</b>前一道未过</td>`;
-    return `<td data-tip="${esc(tipHtml)}" tabindex="0"><b>—</b>${failing.length ? `${failing.length} 项未过` : '未过'}</td>`;
+    if (eff) return `<td role="cell" class="is-pass" data-tip="${esc(tipHtml)}" tabindex="0"><b>达成</b></td>`;
+    if (raw) return `<td role="cell" class="is-blocked" data-tip="${esc(tipHtml)}" tabindex="0"><b>已满足</b>前一道未过</td>`;
+    return `<td role="cell" data-tip="${esc(tipHtml)}" tabindex="0"><b>—</b>${failing.length ? `${failing.length} 项未过` : '未过'}</td>`;
   };
   root.innerHTML = `<div class="sa-card">
   <div class="sa-card__head"><h4 class="sa-card__title">四道门槛的达成情况</h4>${KA_MARK}</div>
-  <table class="sa-gates">
-    <thead><tr><th scope="col"><span class="sa-visually-hidden">目标</span></th>${levels.map((l) => `<th scope="col">${l.id} ${esc(l.name)}</th>`).join('')}</tr></thead>
-    <tbody>${targets.map((t) => `<tr><th scope="row">${esc(t.display)}<br><span class="sa-muted sa-small">停在 ${esc(t.highestGate)}</span></th>${levels.map((l) => cell(t, l)).join('')}</tr>`).join('')}</tbody>
+  <table class="sa-gates" role="table">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader"><span class="sa-visually-hidden">目标</span></th>${levels.map((l) => `<th scope="col" role="columnheader">${l.id}<span> ${esc(l.name)}</span></th>`).join('')}</tr></thead>
+    <tbody role="rowgroup">${targets.map((t) => `<tr role="row"><th scope="row" role="rowheader">${esc(t.display)} <span class="sa-muted sa-small">停在 ${esc(t.highestGate)}</span></th>${levels.map((l) => cell(t, l)).join('')}</tr>`).join('')}</tbody>
   </table>
   <dl class="sa-gate-defs">${levels.map((l) => `<div><dt>${l.id}</dt><dd><strong>${esc(l.name)}</strong> · ${esc(l.def)}</dd></div>`).join('')}</dl>
   ${targets.map((t) => (E.gates.notes[t.id] ? `<p class="sa-caption"><strong>${esc(t.display)}：</strong>${esc(E.gates.notes[t.id])}</p>` : '')).join('')}

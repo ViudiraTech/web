@@ -120,7 +120,7 @@ const routeMeta = {
   home: ['ViudiraTech — 从第一条指令开始', 'ViudiraTech 从零编写固件、操作系统内核、编程语言与开发工具。由学生发起，源码全部公开。'],
   projects: ['项目 — ViudiraTech', '从固件到终端里的 AI 助手，浏览 ViudiraTech 的全部公开项目。'],
   'uinxed-kernel': ['Uinxed-Kernel — ViudiraTech', 'Uinxed-Kernel：ViudiraTech 社区驱动的 C 语言 x86-64 宏内核，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
-  'spaceos-9': ['SpaceOS-9 — ViudiraTech', 'SpaceOS-9（SpaceKernel）：ViudiraTech 的 Rust 多架构前沿测试平台，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
+  'spaceos-9': ['SpaceOS-9 — ViudiraTech', 'SpaceOS-9（SpaceKernel）：ViudiraTech 的多架构研究平台，用 Rust 编写，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
   'glass-ui': ['Liquid UI Lab — ViudiraTech', 'ViudiraTech Liquid UI Lab：Backdrop Catalog 风格 Liquid Glass 控件实验室。'],
   community: ['社区 — ViudiraTech', '了解如何参与 ViudiraTech：报告问题、提交代码、改进文档与测试。'],
   activity: ['动态 — ViudiraTech', 'ViudiraTech 公开仓库的最新提交、发布与讨论。'],

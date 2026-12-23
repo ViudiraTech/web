@@ -93,7 +93,7 @@
       "kind": "kernel",
       "color": "#7aa5f5",
       "marker": "diamond",
-      "role": "前沿测试平台",
+      "role": "研究平台",
       "versionLabel": "6.0-spk",
       "commitLabel": "872d5ca-dirty-cpu-online",
       "branch": "develop",
@@ -136,7 +136,7 @@
       "id": "uinxed-kernel",
       "eyebrow": "社区旗舰 · C",
       "title": "Uinxed-Kernel",
-      "lede": "Uinxed 是 ViudiraTech 社区一起从零写的操作系统内核，用 C 语言编写，目标是像 Linux 一样运行现成的程序。它是社区对外的门面：在研究平台上验证过的新技术，成熟后都会汇入这里。",
+      "lede": "Uinxed-Kernel 是 ViudiraTech 的社区旗舰内核。它用 C 从零编写，目标是像 Linux 一样运行现成的程序。在研究平台上得到验证的技术，最终都会汇入这里。",
       "facts": [
         [
           "定位",
@@ -169,24 +169,24 @@
       ],
       "next": "按下方清单修复；其中让 systemd 完整启动一项就值 10 分。",
       "route": "#/projects/uinxed-kernel",
-      "headline": "社区一起打磨的旗舰内核",
-      "card": "C 语言宏内核，社区的门面",
+      "headline": "社区共同打磨的旗舰内核",
+      "card": "用 C 编写的社区旗舰",
       "compareLabel": "社区旗舰 Uinxed-Kernel",
       "gapNote": "这次 Uinxed 与另外两方使用同一份 Debian 系统盘，“启动 systemd”和系统调用速度都被真实测到；C 维度的 0/3 来自 systemd 还没能完整启动。",
-      "plainGap": "差距主要在三处：systemd 还没能在它上面完整启动；io_uring、跨进程 futex 等接口还没实现；读取 /proc 信息和磁盘压力测试会卡住或报错。",
-      "plainEvolution": "同一天里 Uinxed 参加了三次评测。下午两次按 v0.1 规则都是 66.79 分，第二次只是修好了评测工具卡住的问题。晚间按 v0.2 规则，它第一次和 Linux 用同一份 Debian 系统盘参评，“启动 systemd”和系统调用速度第一次被真实测到，得分 66.69。之前按旧结果估算的 69.69* 只是换算，少的 3 分来自读取 /proc 信息时新出现的卡住，以及重启项不计分后磁盘压力测试的失败占比变大。",
-      "plainFixes": "按计分规则，每修好一项能加多少分是确定的。把下面这些全部修好，Uinxed 就能追平 Linux 的 100 分；排在前面的收益最大。"
+      "plainGap": "差距集中在三处：systemd 尚不能完整启动；io_uring 与跨进程 futex 等接口尚未实现；读取 /proc 信息与磁盘压力测试仍会超时或报错。",
+      "plainEvolution": "12 月 20 日，Uinxed-Kernel 参加了三次评测。下午的两次采用 v0.1 规则，得分均为 66.79，其间只修正了评测工具会卡住的问题。晚间改用 v0.2 规则，它首次与 Linux 使用同一份 Debian 系统盘，systemd 启动与系统调用延迟也首次得到实测，得分为 66.69。此前的 69.69* 是由旧结果换算而来；相差的 3 分，来自读取 /proc 信息时新出现的超时，以及重启项不计分后磁盘压力测试占比的上升。",
+      "plainFixes": "每一项修复的收益，都可以由计分规则直接得出。完成以下全部修复后，Uinxed-Kernel 将与 Linux 的 100 分持平。我们按收益从高到低排列。"
     },
     {
       "id": "spaceos-9",
-      "eyebrow": "前沿测试平台 · Rust",
+      "eyebrow": "研究平台 · Rust",
       "title": "SpaceOS-9",
       "titleAka": "SpaceKernel",
-      "lede": "SpaceOS-9 用 Rust 重新实现了 Uinxed 的思路，同时面向 x86_64、AArch64 和 RISC-V 三种架构。它是我们的研究平台：新的子系统和接口先在这里跑通，再交给 Uinxed。",
+      "lede": "SpaceOS-9 是我们的研究平台。它用 Rust 重新实现 Uinxed 的设计思路，同时面向 x86_64、AArch64 与 RISC-V 三种架构。新的子系统与接口先在这里得到验证，再交给 Uinxed-Kernel。",
       "facts": [
         [
           "定位",
-          "前沿测试平台；与 Uinxed-Kernel 互为补充，不分高下"
+          "研究平台；与 Uinxed-Kernel 互为补充，不分高下"
         ],
         [
           "技术栈",
@@ -213,13 +213,13 @@
       ],
       "next": "把工作区里的修复提交进仓库，让 100.00 分对应到公开的提交号。",
       "route": "#/projects/spaceos-9",
-      "headline": "新能力，先在这里跑通",
-      "card": "Rust 多架构系统，前沿测试平台",
-      "compareLabel": "我们的研究平台 SpaceKernel（SpaceOS-9）",
+      "headline": "新的能力，先在这里成立",
+      "card": "用 Rust 编写的多架构研究平台",
+      "compareLabel": "研究平台 SpaceOS-9",
       "gapNote": "SpaceOS-9 从 Debian rootfs 启动 systemd，四个维度全部满分；没通过的只有 9 个尚未写好的 TODO 测试，Linux 基线同样不通过。",
-      "plainGap": "在 StrictABI 当前检查的范围里，它已经没有失败项，原始通过率和真实 Linux 一样是 86.30。剩下没通过的 9 项是还没写好的测试，Linux 同样过不了。",
-      "plainEvolution": "同一天里，SpaceOS-9 的分数从 10 分升到 74.84，再到 85.24（v0.1 规则）；换到 v0.2 规则后先拿到 97.50，补上 CPU 在线状态文件再复跑，达到 100.00。每一步都来自内核本身的修复。上一版待修清单里的 5 处——读文件位置检查、/sys/block、按消息收发的管道、跨进程的锁、最后 5 个系统调用——这次都已通过；这些修复目前还在工作区里，尚未提交到仓库。",
-      "plainFixes": "这一版没有需要修的失败项了。"
+      "plainGap": "在 StrictABI 目前的检验范围内，它已经没有失败项，原始通过率为 86.30，与真实的 Linux 相同。其余 9 项是尚未写好的测试，Linux 同样没有通过。",
+      "plainEvolution": "12 月 20 日这一天，SpaceOS-9 的总指数从 10.00 升至 74.84，再到 85.24（v0.1 规则）。改用 v0.2 规则后，它先取得 97.50，补上 CPU 在线状态文件并复跑后，达到 100.00。每一次提升都来自内核本身的修复。上一版清单中的 5 处问题（读文件位置检查、/sys/block、按消息收发的管道、跨进程的锁，以及最后 5 个系统调用）均已通过。这些修复目前仍在工作区中，尚未提交到仓库。",
+      "plainFixes": "这一版没有待修复的失败项。"
     }
   ],
   "evolution": [
@@ -374,7 +374,7 @@
       "title": "Uinxed-Kernel 待修清单",
       "basis": "StrictABI-v0.2 正式结果（e2d9ba87）",
       "computeGains": true,
-      "footnote": "每项加分按计分规则算出：系统调用每项 45 ÷ 31，内核接口每项 35 ÷ 14，systemd 每项 10 ÷ 3，稳定性每项 10 ÷ 4。鼠标悬停可查看对应测试和具体报错。",
+      "footnote": "每项加分按计分规则算出：系统调用每项 45 ÷ 31，内核接口每项 35 ÷ 14，systemd 每项 10 ÷ 3，稳定性每项 10 ÷ 4。悬停或轻点任意一项，可查看对应测试和具体报错。",
       "items": [
         {
           "fix": "systemd 完整启动",

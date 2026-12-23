@@ -195,7 +195,7 @@ html[data-theme='light'] {
   --glass-edge: rgba(248, 249, 252, 0.94);
 }
 html[data-site-glass='on']:is([data-over-stage='dark'], [data-over-stage='soft']) main::before,
-html[data-site-glass='on'] main:has(.macos27-sim, .ios27-sim, .glass-test, .sa-hero)::before {
+html[data-site-glass='on'] main:has(.macos27-sim, .ios27-sim, .glass-test)::before {
   display: none;
 }
 
@@ -208,7 +208,7 @@ html[data-site-glass='on'] :is(.stage--strata, .stage--duo) {
   --glass-line: rgba(255, 255, 255, 0.12);
   --glass-sheen: rgba(255, 255, 255, 0.2);
 }
-html[data-site-glass='on'][data-over-stage='dark'] .site-nav {
+html[data-site-glass='on'][data-over-stage='dark'] :is(.site-nav, .mobile-menu) {
   --text-primary: #fff;
   --text-secondary: rgba(255, 255, 255, 0.78);
   --text-tertiary: rgba(255, 255, 255, 0.6);
@@ -217,10 +217,13 @@ html[data-site-glass='on'][data-over-stage='dark'] .site-nav {
   --border-strong: rgba(255, 255, 255, 0.3);
   --accent-soft: rgba(255, 255, 255, 0.16);
   --glass-fill: rgba(255, 255, 255, 0.07);
+  --glass-fill-strong: rgba(255, 255, 255, 0.13);
   --glass-line: rgba(255, 255, 255, 0.14);
+  --glass-sheen: rgba(255, 255, 255, 0.2);
+  --glass-panel: 17 19 23;
   color: #fff;
 }
-html[data-site-glass='on'][data-over-stage='dark'] .site-nav__backplate {
+html[data-site-glass='on'][data-over-stage='dark'] :is(.site-nav__backplate, .mobile-menu) {
   --lg-surface-rgb: 17 19 23 !important;
 }
 html[data-site-glass='on'][data-over-stage='dark'] .site-nav .catalog-tabs__indicator {
@@ -290,4 +293,92 @@ html[data-glass='svg'] .settings-panel [data-settings-reset].catalog-button.liqu
 .settings-control__copy p,
 .settings-isolation-note p {
   font-size: 0.875rem;
+}
+
+/* Settings: one row per control at every width. */
+.settings-hero h1 {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.settings-hero p {
+  font-size: 1.0625rem;
+}
+.settings-panel {
+  border-top: 0;
+}
+.settings-panel__head {
+  align-items: center !important;
+  padding-bottom: 20px !important;
+}
+.settings-panel__head h2 {
+  margin: 0;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.settings-control__copy,
+.settings-control__copy.readability-surface {
+  padding-inline: 0 !important;
+}
+.settings-control__title strong {
+  font-weight: 500;
+}
+.settings-control__title output {
+  font: 400 0.9375rem/1.4 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.settings-control--toggle {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.settings-control--toggle output {
+  display: none;
+}
+.settings-control__toggle-wrap {
+  padding: 0 !important;
+}
+.settings-isolation-note {
+  display: block;
+  margin: 0;
+  padding: 18px 0 0 !important;
+  border-top: 1px solid var(--border-subtle);
+}
+.settings-isolation-note p {
+  color: var(--text-tertiary, var(--text-secondary));
+}
+@media (max-width: 760px) {
+  .settings-hero h1 {
+    font-size: 2.25rem !important;
+    line-height: 1.15 !important;
+  }
+  .settings-panel__head {
+    flex-direction: row !important;
+  }
+  .settings-panel__head .catalog-button {
+    align-self: center !important;
+  }
+  .settings-control {
+    gap: 14px !important;
+    padding: 20px 0 !important;
+  }
+  .settings-control--toggle {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 20px !important;
+  }
+  .settings-control__copy {
+    padding-block: 0 !important;
+  }
+  .settings-control__slider {
+    width: 100% !important;
+  }
+}
+
+/* The close button keeps its cross readable on either palette. */
+.drawer-close-floating.catalog-button {
+  --catalog-button-color: var(--text-primary);
+  color: var(--text-primary) !important;
+}
+.drawer-close-floating.catalog-button:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
 }

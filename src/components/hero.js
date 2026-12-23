@@ -1,3 +1,4 @@
+import { phrases } from '../utils/phrases.js';
 import { icons } from '../utils/icons.js';
 import { ORG, LAYERS, KERNEL_STEPS } from '../data/organization.js';
 import { BENCHMARK } from '../data/benchmarks.js';
@@ -22,7 +23,7 @@ export function hero() {
         <div class="stage__title" data-stage-title>
           <p class="stage__date">${BENCHMARK.date}</p>
           <h1${stacked ? ' class="is-stacked"' : ''}>${title.map((part) => `<span>${part}</span>`).join('')}</h1>
-          <p class="stage__deck">${deck}</p>
+          <p class="stage__deck">${phrases(deck)}</p>
           <div class="button-row">
             ${siteAction({ label: '了解两款内核', href: '#/projects/uinxed-kernel', variant: 'primary' })}
             ${siteAction({ label: `${icons.github(17)} 在 GitHub 上查看`, href: ORG.github, external: true })}

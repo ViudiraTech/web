@@ -63,6 +63,8 @@ export function barChart({ width, cats, series, max = 100, ticks = [0, 20, 40, 6
   const widestLabel = Math.max(
     ...series.flatMap((s) => s.values.map((v) => Math.max(textW(v.label ?? '', 12), textW(v.sub ?? '', 11), v.flag ? textW(v.flag, 11) : 0))),
   );
+  const widestCat = Math.max(...cats.map((c) => textW(c.label, 13)));
+  if (nS === 1 && widestCat > groupW - 10) return rowChart({ width, cats, series: series[0], max });
   if (barW < minBar || widestLabel > barW + (groupW - barW * nS) / Math.max(1, nS) + barW * 0.6) {
     return hBarChart({ width, cats, series, max, ticks, fmt });
   }
@@ -107,6 +109,27 @@ export function barChart({ width, cats, series, max = 100, ticks = [0, 20, 40, 6
 
   // Headroom: flags may sit above the top tick; grow the canvas upward.
   return wrap(width, height, s, 24);
+}
+
+/* One measure on a narrow screen: a name, its value, and a bar underneath. */
+function rowChart({ width, cats, series, max }) {
+  const rowH = 58;
+  const barH = 10;
+  let s = '';
+  cats.forEach((c, i) => {
+    const d = series.values[i];
+    if (!d) return;
+    const y = i * rowH + 16;
+    const col = d.color ?? series.color;
+    s += `<g${tipAttr(d.tip)}><rect x="0" y="${y - 16}" width="${width}" height="${rowH - 6}" fill="transparent"/>`;
+    s += `<text class="cat" x="0" y="${y}">${esc(c.label)}</text>`;
+    s += `<text class="val" x="${width}" y="${y}" text-anchor="end">${d.flag ? `<tspan style="fill:var(--sa-fail)">${esc(d.flag)} · </tspan>` : ''}${esc(d.label ?? '未测')}${d.sub ? `<tspan class="val-sub" dx="8">${esc(d.sub)}</tspan>` : ''}</text>`;
+    s += `<rect x="0" y="${y + 10}" width="${width}" height="${barH}" rx="2" fill="currentColor" fill-opacity="0.07"/>`;
+    if (d.missing) s += `<rect x="0" y="${y + 10}" width="${width}" height="${barH}" rx="2" fill="url(#sa-hatch)"/>`;
+    else s += `<rect x="0" y="${y + 10}" width="${Math.max(2, (Math.min(d.v, max) / max) * width).toFixed(1)}" height="${barH}" rx="2" fill="${col}"/>`;
+    s += '</g>';
+  });
+  return wrap(width, cats.length * rowH - 12, s, 0);
 }
 
 function hBarChart({ width, cats, series, max, ticks, fmt }) {
@@ -163,10 +186,19 @@ function wrap(width, height, inner, headroom = 0) {
  * series: [{ label, color, marker, dash?, labelPos?: 'above'|'below', points: [{ xi, y, label?, tip? }] }]
  */
 export function lineChart({ width, xCats, series, min = 0, max = 100, ticks, fmt = (v) => `${v}`, yTitle, xTitle, height = 340, log = false }) {
+  const narrow = width < 420;
+  if (narrow) yTitle = '';
   const left = yTitle ? 66 : 50;
-  const right = 18;
+  const right = narrow ? 6 : 18;
   const top = 26;
-  const xLines = Math.max(...xCats.map((c) => (c.sub ? 2 : 1)));
+  // Labels that would touch switch to their short form, one word per line.
+  const slot = (width - left - right) / xCats.length;
+  const tight = xCats.some((c) => Math.max(textW(c.label, 12), textW(c.sub ?? '', 11)) > slot - 8);
+  xCats = xCats.map((c) => {
+    if (!tight) return { ...c, lines: [c.label] };
+    return { lines: c.short ?? c.label.split(' ') };
+  });
+  const xLines = Math.max(...xCats.map((c) => c.lines.length + (c.sub ? 1 : 0)));
   const bottom = height - (xLines * 16 + 20 + (xTitle ? 26 : 0));
   const tr = (v) => (log ? Math.log10(v) : v);
   const sy = (v) => bottom - ((tr(v) - tr(min)) / (tr(max) - tr(min))) * (bottom - top);
@@ -176,8 +208,10 @@ export function lineChart({ width, xCats, series, min = 0, max = 100, ticks, fmt
   s += `<line x1="${left}" y1="${bottom}" x2="${width - right}" y2="${bottom}" stroke="currentColor"/>`;
   xCats.forEach((c, i) => {
     s += `<line x1="${sx(i)}" y1="${bottom}" x2="${sx(i)}" y2="${bottom + 4}" stroke="currentColor"/>`;
-    s += `<text class="ax" x="${sx(i)}" y="${bottom + 18}" text-anchor="middle">${esc(c.label)}</text>`;
-    if (c.sub) s += `<text class="val-sub" x="${sx(i)}" y="${bottom + 34}" text-anchor="middle">${esc(c.sub)}</text>`;
+    c.lines.forEach((line, n) => {
+      s += `<text class="ax" x="${sx(i)}" y="${bottom + 18 + n * 16}" text-anchor="middle">${esc(line)}</text>`;
+    });
+    if (c.sub) s += `<text class="val-sub" x="${sx(i)}" y="${bottom + 18 + c.lines.length * 16}" text-anchor="middle">${esc(c.sub)}</text>`;
   });
   if (xTitle) s += `<text class="ax-title" x="${left + plotW / 2}" y="${height - 6}" text-anchor="middle">${esc(xTitle)}</text>`;
 

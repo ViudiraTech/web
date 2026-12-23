@@ -114,6 +114,10 @@ h3 {
   background: rgba(122, 165, 245, 0.35);
 }
 
+.phrase {
+  display: inline-block;
+}
+
 /* ---------- Frame ---------- */
 .container {
   width: min(calc(100% - 64px), var(--max));
@@ -234,6 +238,8 @@ h3 {
 .theme-switch--menu .theme-switch__opt {
   flex: 1;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
   width: auto;
   height: 40px;

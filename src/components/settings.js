@@ -34,7 +34,7 @@ function masterRow(enabled) {
   return `<div class="settings-control settings-control--toggle" data-setting-row="liquid">
     <div class="settings-control__copy">
       <div class="settings-control__title"><strong>在整个网站启用液态玻璃</strong><output data-setting-output="liquid">${enabled ? '开启' : '关闭'}</output></div>
-      <p>关闭时，页面只有文字与留白，也最省电。开启后，导航、菜单与抽屉会变成能折射背景的液态玻璃，卡片换上同一种半透明材质。页头右侧的开关与这里同步。</p>
+      <p>开启后，导航、菜单与抽屉会折射它们身后的内容，卡片换上同一种半透明材质。关闭时，页面只有文字与留白，也最省电。</p>
     </div>
     <div class="settings-control__toggle-wrap">
       ${liquidToggle({
@@ -50,13 +50,13 @@ function masterRow(enabled) {
 function liquidReadabilityRow(enabled) {
   return `<div class="settings-control settings-control--toggle" data-setting-row="readabilityLiquid">
     <div class="settings-control__copy">
-      <div class="settings-control__title"><strong>易读背景使用完整 Liquid Glass</strong><output data-setting-output="readabilityLiquid">${enabled ? '开启' : '关闭'}</output></div>
-      <p>仅在液态玻璃开启时生效。开启后，标题与正文下方会多一层玻璃底；关闭时，文字直接排在背景上。卡片不受影响。</p>
+      <div class="settings-control__title"><strong>为正文加一层玻璃</strong><output data-setting-output="readabilityLiquid">${enabled ? '开启' : '关闭'}</output></div>
+      <p>仅在液态玻璃开启时生效。标题与正文下方会多一层玻璃底，在复杂的背景上更易阅读。</p>
     </div>
     <div class="settings-control__toggle-wrap">
       ${liquidToggle({
         checked: enabled,
-        ariaLabel: '易读背景使用完整 Liquid Glass',
+        ariaLabel: '为正文加一层玻璃',
         setting: 'readabilityLiquid',
         className: 'settings-control__toggle',
       })}
@@ -68,9 +68,8 @@ export function settingsPage() {
   const settings = getSiteGlassPreferences();
   return `<section class="settings-hero">
     <div class="container settings-hero__inner reveal">
-      <p class="kicker">设置 · Liquid Glass</p>
-      <h1>玻璃材质设置</h1>
-      <p>选择是否在网站上使用液态玻璃，并调整它的透明度与模糊度。Liquid UI Lab 的测试控件保持原始参数，不受这些设置影响。</p>
+      <h1>液态玻璃</h1>
+      <p>决定是否在网站上使用这种材质，以及它有多通透。</p>
     </div>
   </section>
 
@@ -79,7 +78,6 @@ export function settingsPage() {
       <div class="settings-panel reveal">
         <div class="settings-panel__head">
           <div>
-            <span class="kicker">Material</span>
             <h2 data-macos-easter-trigger tabindex="0" aria-label="透明与模糊">透明与模糊</h2>
           </div>
           ${liquidButton({
@@ -93,19 +91,18 @@ export function settingsPage() {
         ${settingRow({
           key: 'transparency',
           title: '透明度',
-          description: '调整站点玻璃表面的透明程度。50% 保持设计默认；向右更通透，向左更实体。',
+          description: '玻璃表面有多通透。向右更清澈，向左更厚实。默认为 50%。',
           value: settings.transparency,
         })}
         ${settingRow({
           key: 'blur',
           title: '模糊度',
-          description: '调整站点玻璃的背景模糊强度。50% 保持设计默认；不会改变折射位移图分辨率。',
+          description: '身后的内容有多朦胧。向右更柔和，向左更清晰。默认为 50%。',
           value: settings.blur,
         })}
         ${liquidReadabilityRow(settings.readabilityLiquid)}
         <div class="settings-isolation-note">
-          <span>LAB ISOLATION</span>
-          <p><strong>控件测试页被隔离。</strong> Buttons、Toggle、Liquid Slider、Bottom Tabs 仍使用 Backdrop Catalog 的固定 blur / surface 参数，因此这里怎么调都不会把测试数据改掉。</p>
+          <p>Liquid UI Lab 中的控件保持原始参数，不受这些设置影响。</p>
         </div>
       </div>
 

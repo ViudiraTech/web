@@ -69,7 +69,7 @@
       "kind": "kernel",
       "color": "#7aa5f5",
       "marker": "diamond",
-      "role": "前沿测试平台",
+      "role": "研究平台",
       "versionLabel": "6.0-spk",
       "commitLabel": "872d5ca",
       "branch": "develop",
@@ -112,7 +112,7 @@
       "id": "uinxed-kernel",
       "eyebrow": "社区旗舰 · C",
       "title": "Uinxed-Kernel",
-      "lede": "Uinxed 是 ViudiraTech 社区一起从零写的操作系统内核，用 C 语言编写，目标是像 Linux 一样运行现成的程序。它是社区对外的门面：在研究平台上验证过的新技术，成熟后都会汇入这里。",
+      "lede": "Uinxed-Kernel 是 ViudiraTech 的社区旗舰内核。它用 C 从零编写，目标是像 Linux 一样运行现成的程序。在研究平台上得到验证的技术，最终都会汇入这里。",
       "facts": [
         [
           "定位",
@@ -145,24 +145,24 @@
       ],
       "next": "按下方待修清单逐项修复，并切换到 ext4 rootfs + systemd 形态，让 C 维度与 lmbench 能被真实测到。",
       "route": "#/projects/uinxed-kernel",
-      "headline": "社区一起打磨的旗舰内核",
-      "card": "C 语言宏内核，社区的门面",
+      "headline": "社区共同打磨的旗舰内核",
+      "card": "用 C 编写的社区旗舰",
       "compareLabel": "社区旗舰 Uinxed-Kernel",
       "gapNote": "C 维度的 0/3 主要来自评测形态：本次以 initramfs 静态 /init 启动，没有运行 systemd；lmbench 也因缺少 libc.so.6 未测。切换到 ext4 rootfs + systemd 后这两处才能被真实测到。",
-      "plainGap": "差距主要来自两处：这次 Uinxed 以精简的 initramfs 环境启动，没有运行 systemd，所以“系统服务”一项记为 0；另外 io_uring、跨进程 futex 等接口还没有实现。",
-      "plainEvolution": "当天两轮评测里，Uinxed 的分数都是 66.79。第二轮的变化来自评测工具本身：我们修好了一个会让测试卡住的问题，现在每一轮都能完整跑完全部 64 项。",
-      "plainFixes": "下面是这次评测里实际看到的问题，以及 Linux 规范要求的行为。"
+      "plainGap": "差距主要来自两处：这次 Uinxed-Kernel 以精简的 initramfs 环境启动，没有运行 systemd，因此这一维度记为 0；io_uring 与跨进程 futex 等接口也尚未实现。",
+      "plainEvolution": "当天的两轮评测中，Uinxed-Kernel 的得分均为 66.79。第二轮的变化来自评测工具本身：我们修正了一处会让测试卡住的问题，现在每一轮都能完整运行全部 64 项。",
+      "plainFixes": "以下是这次评测中实际观察到的问题，以及 Linux 规范所要求的行为。"
     },
     {
       "id": "spaceos-9",
-      "eyebrow": "前沿测试平台 · Rust",
+      "eyebrow": "研究平台 · Rust",
       "title": "SpaceOS-9",
       "titleAka": "SpaceKernel",
-      "lede": "SpaceOS-9 用 Rust 重新实现了 Uinxed 的思路，同时面向 x86_64、AArch64 和 RISC-V 三种架构。它是我们的研究平台：新的子系统和接口先在这里跑通，再交给 Uinxed。",
+      "lede": "SpaceOS-9 是我们的研究平台。它用 Rust 重新实现 Uinxed 的设计思路，同时面向 x86_64、AArch64 与 RISC-V 三种架构。新的子系统与接口先在这里得到验证，再交给 Uinxed-Kernel。",
       "facts": [
         [
           "定位",
-          "前沿测试平台；与 Uinxed-Kernel 互为补充，不分高下"
+          "研究平台；与 Uinxed-Kernel 互为补充，不分高下"
         ],
         [
           "技术栈",
@@ -190,13 +190,13 @@
       ],
       "next": "按 StrictABI-v0.2 口径还剩 5 处 / 6 项即可到 100.00；其中修完 a_pread_iov 即可解锁 L3。",
       "route": "#/projects/spaceos-9",
-      "headline": "新能力，先在这里跑通",
-      "card": "Rust 多架构系统，前沿测试平台",
-      "compareLabel": "我们的研究平台 SpaceKernel（SpaceOS-9）",
+      "headline": "新的能力，先在这里成立",
+      "card": "用 Rust 编写的多架构研究平台",
+      "compareLabel": "研究平台 SpaceOS-9",
       "gapNote": "SpaceOS-9 从 Debian rootfs 启动 systemd，C 维度与 lmbench 都被完整测到；剩余差距集中在 A、B 两个维度。",
-      "plainGap": "它已经能完整启动 Debian 的 systemd，剩下的差距集中在少数接口细节上，比如读文件时对非法偏移量的检查、/sys/block 目录和跨进程 futex。",
-      "plainEvolution": "同一天里，SpaceOS-9 的分数从 10 分升到 74.84，再到 85.24。每一步都来自内核本身的修复，而不是调整评测规则。",
-      "plainFixes": "按评测规则的最新口径，SpaceOS-9 还差 5 处修复就能追平 Linux。我们按收益从高到低排好了顺序。"
+      "plainGap": "它已经能够完整启动 Debian 的 systemd。其余差距集中在少数接口的细节上，例如读文件时对非法偏移量的检查、/sys/block 目录与跨进程 futex。",
+      "plainEvolution": "12 月 20 日这一天，SpaceOS-9 的总指数从 10.00 升至 74.84，再到 85.24。每一次提升都来自内核本身的修复，评测规则没有改变。",
+      "plainFixes": "按最新的评测规则，SpaceOS-9 再完成 5 处修复，即可与 Linux 持平。我们按收益从高到低排列。"
     }
   ],
   "v02": {

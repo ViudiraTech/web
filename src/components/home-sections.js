@@ -1,3 +1,4 @@
+import { phrases } from '../utils/phrases.js';
 import { icons } from '../utils/icons.js';
 import { escapeHtml } from '../utils/html.js';
 import { FEATURED_PROJECTS, LAYERS, LIMITATIONS, MEMBERS } from '../data/organization.js';
@@ -28,7 +29,7 @@ export function projectLink(name) {
 export function sectionHeading({ title, copy = '', action = '' }) {
   return `<header class="section-heading reveal">
     <div>
-      <h2>${title}</h2>
+      <h2>${phrases(title)}</h2>
       ${copy ? `<p class="section-heading__copy">${copy}</p>` : ''}
     </div>
     ${action ? `<div class="section-heading__action">${action}</div>` : ''}

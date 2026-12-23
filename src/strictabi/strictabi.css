@@ -33,7 +33,6 @@
   --sa-inset: max(var(--sa-gutter), calc((100% - var(--sa-container)) / 2 + var(--sa-gutter)));
   color-scheme: dark;
   position: relative;
-  padding-top: var(--header-h, 64px);
   background: var(--sa-bg);
   color: var(--sa-fg);
   font-family: var(--sa-font);
@@ -98,7 +97,7 @@
 /* ---------- Hero ---------- */
 .sa-hero {
   position: relative;
-  height: clamp(460px, 64vh, 640px);
+  height: clamp(540px, 74vh, 760px);
   overflow: hidden;
   background: #000;
 }
@@ -126,7 +125,7 @@
   align-items: center;
   justify-content: space-between;
   margin: 0;
-  padding: 0 var(--sa-inset);
+  padding: var(--header-h, 64px) var(--sa-inset) 0;
   font-size: clamp(40px, 4.4vw, 64px);
   font-weight: 500;
   letter-spacing: -0.03em;
@@ -138,7 +137,7 @@
 .sa-hero__pause {
   position: absolute;
   z-index: 3;
-  top: 18px;
+  top: calc(var(--header-h, 64px) + 14px);
   right: 18px;
   display: grid;
   place-items: center;
@@ -1264,10 +1263,10 @@
 
 @media (max-width: 640px) {
   .sa-hero {
-    height: 520px;
+    height: 600px;
   }
   .sa-hero__title {
-    padding: 40px 20px 116px;
+    padding: calc(var(--header-h, 60px) + 36px) 20px 116px;
     font-size: 40px;
   }
   .sa-hero__meta {
@@ -1788,4 +1787,107 @@ html[data-theme='light'] .sa-check input { accent-color: #0d0d0d; }
 .sa-fixes .gain {
   font-family: var(--sa-font);
   font-weight: 500;
+}
+
+/* ---------- Phones ---------- */
+.sa-cards + .sa-updated {
+  margin-top: 20px;
+}
+.sa-gate-defs + .sa-caption,
+.sa-milestones + .sa-caption,
+.sa-fixes + .sa-footnote {
+  margin-top: 20px;
+}
+.sa-gates th[scope='row'] .sa-small {
+  display: block;
+}
+@media (max-width: 640px) {
+  .sa-cards {
+    gap: 10px;
+    max-width: none;
+    margin-top: 40px;
+  }
+  .sa-tcard {
+    display: grid;
+    grid-template-columns: 128px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 4px;
+    background: #000;
+  }
+  .sa-tcard__art {
+    grid-area: 1 / 1 / 4 / 2;
+    height: 100%;
+    min-height: 136px;
+    aspect-ratio: auto;
+  }
+  .sa-tcard__head {
+    grid-column: 2;
+    padding: 16px 16px 0 8px;
+  }
+  .sa-tcard__name {
+    font-size: 20px;
+  }
+  .sa-tcard__desc {
+    grid-column: 2;
+    padding: 6px 16px 0 8px;
+    font-size: 13px;
+  }
+  .sa-tcard__foot {
+    grid-column: 2;
+    align-self: end;
+    margin: 0;
+    padding: 8px 16px 14px 8px;
+    border-top: 0;
+    font-family: var(--sa-font);
+    font-size: 13px;
+    color: var(--sa-muted);
+  }
+  .sa-page .sa-display {
+    font-size: min(30px, 7.6vw) !important;
+  }
+  .sa-seg:not(.sa-seg--sm) {
+    width: 100%;
+  }
+  .sa-seg:not(.sa-seg--sm) button {
+    flex: 1 1 auto;
+    padding: 0 8px;
+  }
+  /* The gate table becomes one block per kernel: its name, then four cells. */
+  .sa-gates,
+  .sa-gates thead,
+  .sa-gates tbody {
+    display: block;
+  }
+  .sa-gates tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sa-gates tbody tr + tr {
+    margin-top: 14px;
+  }
+  .sa-gates thead th {
+    text-align: center;
+  }
+  .sa-gates thead th:first-child,
+  .sa-gates thead th span:not(.sa-visually-hidden) {
+    display: none;
+  }
+  .sa-gates th[scope='row'] {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    width: auto;
+    padding: 0 2px;
+    font-size: 15px;
+  }
+  .sa-gates td {
+    display: grid;
+    place-content: center;
+    min-height: 58px;
+    height: auto;
+    padding: 6px 4px;
+    font-size: 12px;
+  }
 }
