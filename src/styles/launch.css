@@ -463,29 +463,24 @@ html[data-over-stage='dark'] .site-header .brand img {
   height: clamp(480px, 50vw, 720px);
   border-radius: 20px;
   overflow: hidden;
-  background: #04070c;
+  background: #000;
   color: #fff;
   text-decoration: none;
   isolation: isolate;
 }
-.kernel-panel--uinxed-kernel {
-  background: radial-gradient(75% 60% at 50% 44%, #3a2410 0%, #140c06 48%, #050403 100%);
-}
-.kernel-panel--spaceos-9 {
-  background: radial-gradient(75% 60% at 50% 44%, #12264f 0%, #070f22 50%, #020409 100%);
-}
-.kernel-panel canvas {
+.kernel-panel img {
   position: absolute;
-  inset: 0 0 22%;
+  inset: 0 0 auto;
   z-index: -1;
   width: 100%;
-  height: 78%;
-  -webkit-mask-image: linear-gradient(#000 72%, transparent);
-  mask-image: linear-gradient(#000 72%, transparent);
-  transition: transform 1.2s var(--ease);
+  height: 80%;
+  object-fit: cover;
+  -webkit-mask-image: linear-gradient(#000 74%, transparent);
+  mask-image: linear-gradient(#000 74%, transparent);
+  transition: transform 1.4s var(--ease);
 }
-.kernel-panel:hover canvas {
-  transform: scale(1.06);
+.kernel-panel:hover img {
+  transform: scale(1.04);
 }
 .kernel-panel__body {
   display: grid;

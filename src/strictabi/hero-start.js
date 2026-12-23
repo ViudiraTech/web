@@ -1,5 +1,7 @@
-// Starts a hero scene: WebGL (three.js GPGPU + bloom) when available, the
-// Canvas 2D version otherwise. Returns a cleanup function.
+// Starts the WebGL worlds (worlds.js) on a canvas, or falls back to a rendered
+// still of the same scene. Returns a cleanup function.
+
+export const worldStill = (id, size = 1400) => `./assets/worlds/${id}-${size}.webp`;
 
 export function wirePause(button, driver) {
   if (!button) return;
@@ -21,32 +23,34 @@ export function wirePause(button, driver) {
   sync();
 }
 
-export function startHero(canvas, heroEl, pauseButton, mode, { onReady } = {}) {
+export function startHero(canvas, heroEl, pauseButton, mode, { onReady, still } = {}) {
   let driver = null;
   let dead = false;
-  const fallback = async () => {
+  const fallback = () => {
     if (dead) return;
-    // A failed WebGL attempt may have claimed this canvas; use a fresh one.
-    const fresh = canvas.cloneNode(false);
-    canvas.replaceWith(fresh);
-    const { heroArt } = await import('./art.js');
-    if (dead) return;
-    driver = heroArt(fresh, null, mode);
-    wirePause(pauseButton, driver);
-    onReady?.(driver);
+    if (pauseButton) pauseButton.hidden = true;
+    heroEl.classList.add('is-flat');
+    if (!still) return;
+    const img = new Image();
+    img.className = canvas.className;
+    img.alt = '';
+    img.src = worldStill(still);
+    canvas.replaceWith(img);
   };
-  import('./hero3d.js')
+  import('./worlds.js')
     .then((mod) => {
-      if (dead) return undefined;
-      if (!mod.webglAvailable()) return fallback();
-      driver = mod.heroWebGL(canvas, heroEl, { mode });
+      if (dead) return;
+      if (!mod.webglAvailable()) {
+        fallback();
+        return;
+      }
+      driver = mod.worldsWebGL(canvas, heroEl, { mode });
       wirePause(pauseButton, driver);
       onReady?.(driver);
-      return undefined;
     })
     .catch((err) => {
-      console.warn('WebGL hero unavailable, using Canvas 2D', err);
-      return fallback();
+      console.warn('WebGL scene unavailable, showing a still', err);
+      fallback();
     });
   return () => {
     dead = true;

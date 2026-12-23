@@ -6,8 +6,7 @@
 
 import { parseCsv } from './csv.js';
 import { barChart, bindTooltips, esc, lineChart, markerSvg, radarChart } from './charts.js';
-import { cardArt } from './art.js';
-import { startHero } from './hero-start.js';
+import { startHero, worldStill } from './hero-start.js';
 import { CSV_KEY, gainTable } from './scoring.js';
 
 const DATA_ROOT = new URL(`${import.meta.env.BASE_URL}data/strictabi/`, window.location.href.split('#')[0]);
@@ -226,7 +225,7 @@ function render(ctx, kernelId) {
   heroPause.className = 'sa-hero__pause';
   heroPause.type = 'button';
   $('.sa-hero').append(heroPause);
-  cleanups.push(startHero($('#hero-art'), $('.sa-hero'), heroPause, kernelId === 'uinxed-kernel' ? 'uinxed' : 'spaceos'));
+  cleanups.push(startHero($('#hero-art'), $('.sa-hero'), heroPause, kernelId === 'uinxed-kernel' ? 'uinxed' : 'spaceos', { still: kernelId }));
 
   /* ---------- article ---------- */
   const art = $('#article');
@@ -299,7 +298,7 @@ function render(ctx, kernelId) {
 </section>
 
 <a class="sa-nextcard" href="${esc(otherIntro.route)}" style="--accent:${other.color}">
-  <canvas class="sa-nextcard__art" data-art="${esc(other.id)}" aria-hidden="true"></canvas>
+  <img class="sa-nextcard__art" src="${worldStill(other.id, 640)}" alt="" loading="lazy" decoding="async" width="640" height="640" />
   <span class="sa-nextcard__body">
     <span class="sa-nextcard__k">另一款内核 · ${esc(other.role)}</span>
     <span class="sa-nextcard__t">${esc(otherIntro.title)}</span>
@@ -319,7 +318,6 @@ function render(ctx, kernelId) {
   });
 
   renderCards([B, K, O], K);
-  ROOT.querySelectorAll('canvas[data-art]').forEach((c) => cleanups.push(cardArt(c, c.dataset.art).destroy));
   renderCompare({ K, O, B, E, intro, otherIntro, v2K, v2O, suiteShort, matrix, excludedIds, members, rows });
   renderDims(trio);
   renderGates(trio, E, matrix);
@@ -347,7 +345,7 @@ function renderCards(list, K) {
     .map(
       (t) => `<article class="sa-tcard${t.id === K.id ? ' sa-tcard--self' : ''}" style="--accent:${t.color}">
   <div class="sa-tcard__head"><div class="sa-tcard__eyebrow">${esc(eyebrow[t.id])}</div><h3 class="sa-tcard__name">${esc(t.display)}</h3></div>
-  <canvas class="sa-tcard__art" data-art="${esc(t.id)}" aria-hidden="true"></canvas>
+  <img class="sa-tcard__art" src="${worldStill(t.id, 640)}" alt="" loading="lazy" decoding="async" width="640" height="640" />
   <div class="sa-tcard__desc">${esc(blurb[t.id])}</div>
   <div class="sa-tcard__foot">StrictABI ${n2(t.index)} · 门槛 ${esc(t.highestGate)}</div>
 </article>`,

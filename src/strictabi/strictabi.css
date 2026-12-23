@@ -10,7 +10,7 @@
   --sa-line-soft: rgba(255, 255, 255, 0.1);
   --sa-fill: rgba(255, 255, 255, 0.12);
   --sa-fill-soft: rgba(255, 255, 255, 0.05);
-  --sa-card: rgb(7, 16, 22);
+  --sa-card: #000;
   --sa-warn: #ffd590;
   --sa-warn-bg: rgba(255, 199, 99, 0.14);
   --sa-pass: #8fd19e;
@@ -100,7 +100,7 @@
   position: relative;
   height: clamp(460px, 64vh, 640px);
   overflow: hidden;
-  background: radial-gradient(120% 90% at 50% 45%, #0d1c25 0%, #071016 42%, #000 80%);
+  background: #000;
 }
 .sa-hero::after {
   content: '';
@@ -116,6 +116,7 @@
   width: 100%;
   height: 100%;
   display: block;
+  object-fit: cover;
 }
 .sa-hero__title {
   position: absolute;
@@ -416,8 +417,26 @@
 .sa-tcard__art {
   display: block;
   width: 100%;
+  height: auto;
   aspect-ratio: 1 / 0.86;
-  margin-top: -36px;
+  object-fit: cover;
+}
+/* The outline sits above the picture. */
+.sa-tcard,
+.sa-tcard--kernel,
+.sa-tcard--self {
+  box-shadow: none !important;
+}
+.sa-tcard::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+}
+.sa-tcard--self::after {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .sa-tcard__score {
   position: relative;
@@ -1443,7 +1462,9 @@
 .sa-nextcard__art {
   display: block;
   width: 100%;
+  height: auto;
   aspect-ratio: 1.3;
+  object-fit: cover;
 }
 .sa-nextcard__body {
   display: grid;
@@ -1693,7 +1714,7 @@ html[data-theme='light'] .sa-check input { accent-color: #0d0d0d; }
   color-scheme: dark;
 }
 .sa-nextcard {
-  background: #071016;
+  background: #000;
 }
 .sa-tip {
   color: #fff;

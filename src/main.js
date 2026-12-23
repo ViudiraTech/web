@@ -46,7 +46,7 @@ import {
 import { navSection, pageFromLocation, pageFromHref, routeHref } from './router/routes.js';
 import { KERNEL_PAGES, kernelPage, kernelPageForRepo, mountKernel } from './strictabi/shell.js';
 import { mountStage } from './home/stage.js';
-import { mountFields, mountPanels } from './home/ambience.js';
+import { mountFields } from './home/ambience.js';
 
 const app = document.querySelector('#app');
 let page = pageFromLocation();
@@ -72,7 +72,7 @@ function mountRoute(main) {
   if (!main) return;
   const stops = [mountFields(main)];
   if (KERNEL_PAGES[page]) stops.push(mountKernel(main, page));
-  else if (page === 'home') stops.push(mountStage(main), mountPanels(main));
+  else if (page === 'home') stops.push(mountStage(main));
   routeCleanup = () => stops.forEach((stop) => stop?.());
 }
 

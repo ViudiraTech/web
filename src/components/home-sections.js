@@ -4,6 +4,7 @@ import { FEATURED_PROJECTS, LAYERS, LIMITATIONS, MEMBERS } from '../data/organiz
 import { BENCHMARK } from '../data/benchmarks.js';
 import { getLaunchOptions } from '../home/options.js';
 import { kernelPageForRepo } from '../strictabi/shell.js';
+import { worldStill } from '../strictabi/hero-start.js';
 import { routeHref } from '../router/routes.js';
 import { siteAction } from './site-action.js';
 
@@ -97,7 +98,7 @@ export function homeKernels() {
     </div>
     <div class="launch-full kernel-panels">
       ${KERNEL_PANELS.map((k) => `<a class="kernel-panel kernel-panel--${k.id} reveal" href="${routeHref(k.id)}">
-        <canvas data-panel-art="${k.id}" aria-hidden="true"></canvas>
+        <img src="${worldStill(k.id)}" srcset="${worldStill(k.id, 640)} 640w, ${worldStill(k.id)} 1400w" sizes="(max-width: 760px) 100vw, 50vw" alt="" loading="lazy" decoding="async" width="1400" height="1400" />
         <span class="kernel-panel__body">
           <span class="kernel-panel__role">${k.role}</span>
           <span class="kernel-panel__name">${k.name}</span>
