@@ -1,31 +1,44 @@
 import { icons } from '../utils/icons.js';
-import { ORG } from '../data/organization.js';
+import { ORG, LAYERS, KERNEL_STEPS } from '../data/organization.js';
+import { BENCHMARK } from '../data/benchmarks.js';
+import { STAGES, VOICES, getLaunchOptions } from '../home/options.js';
 import { siteAction } from './site-action.js';
-import { routeHref } from '../router/routes.js';
+import { projectLink } from './home-sections.js';
 
-// Homepage first screen: the two flagship kernels as a living scene (the
-// particle stream leaves SpaceOS-9's ring and flows into the Uinxed crystal),
-// then the community's own introduction.
+// Homepage opening. The picture is pinned while the copy steps scroll past;
+// src/home/stage.js drives it. All copy is plain HTML, so the page reads the
+// same without WebGL or motion.
+const STEPS = { strata: LAYERS, duo: KERNEL_STEPS, field: [] };
+
 export function hero() {
+  const { stage, voice } = getLaunchOptions();
+  const { align } = STAGES[stage];
+  const { title, deck, stacked } = VOICES[voice];
+  const steps = STEPS[stage];
   return `
-    <section class="hero hero--stage" id="top">
-      <div class="sa-hero sa-hero--duo" data-home-stage aria-label="Uinxed-Kernel 与 SpaceOS-9">
-        <canvas class="sa-hero__art" data-home-art aria-hidden="true"></canvas>
-        <p class="sa-hero__title sa-hero__title--links">
-          <a class="sa-hero__left" href="${routeHref('uinxed-kernel')}" data-spa-route="uinxed-kernel">Uinxed</a>
-          <a class="sa-hero__right" href="${routeHref('spaceos-9')}" data-spa-route="spaceos-9">SpaceOS-9</a>
-        </p>
-      </div>
-      <div class="container">
-        <div class="hero-intro reveal">
-          <p class="kicker">独立开源技术社区 · 由学生发起</p>
-          <h1 class="hero__title">我们不只是使用系统，<br />我们亲手构建它们。</h1>
-          <p class="hero-lead">${ORG.summary}</p>
+    <section class="stage stage--${stage} stage--${align}" id="top" data-home-stage data-stage="${stage}" style="--steps:${steps.length}">
+      <div class="stage__pin">
+        <canvas class="stage__art" data-home-art aria-hidden="true"></canvas>
+        <div class="stage__title" data-stage-title>
+          <p class="stage__date">${BENCHMARK.date}</p>
+          <h1${stacked ? ' class="is-stacked"' : ''}>${title.map((part) => `<span>${part}</span>`).join('')}</h1>
+          <p class="stage__deck">${deck}</p>
           <div class="button-row">
-            ${siteAction({ label: `认识我们 ${icons.arrow(16)}`, href: '#/about', variant: 'primary' })}
-            ${siteAction({ label: `${icons.github(17)} GitHub`, href: ORG.github, external: true })}
+            ${siteAction({ label: '了解两款内核', href: '#/projects/uinxed-kernel', variant: 'primary' })}
+            ${siteAction({ label: `${icons.github(17)} 在 GitHub 上查看`, href: ORG.github, external: true })}
           </div>
         </div>
+        ${steps.length ? `<div class="stage__steps">
+          ${steps.map((step) => `<article class="stage__step" data-stage-step>
+            <p class="stage__label">${step.label}</p>
+            <h2>${step.title.split('|').map((part) => `<span>${part}</span>`).join('')}</h2>
+            <p>${step.copy}</p>
+            <p class="stage__links">${step.repos.map(projectLink).join('')}</p>
+          </article>`).join('')}
+        </div>
+        <nav class="stage__rail" data-stage-rail aria-label="${stage === 'strata' ? '系统栈的层' : '两款内核'}">
+          ${steps.map((step, i) => `<button type="button" data-stage-jump="${i + 1}">${step.label}</button>`).join('')}
+        </nav>` : ''}
       </div>
     </section>`;
 }

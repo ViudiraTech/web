@@ -3,7 +3,7 @@ import { ORG } from '../data/organization.js';
 
 const columns = [
   ['社区', [['projects', '项目'], ['about', '关于我们'], ['community', '参与方式'], ['activity', '动态']]],
-  ['内核', [['uinxed-kernel', 'Uinxed-Kernel'], ['spaceos-9', 'SpaceOS-9']]],
+  ['研究', [['uinxed-kernel', 'Uinxed-Kernel'], ['spaceos-9', 'SpaceOS-9']]],
   ['实验室', [['glass-ui', 'Liquid UI Lab'], ['glass-test', '折射测试'], ['settings', '玻璃设置']]],
 ];
 
@@ -28,7 +28,7 @@ export function footer() {
       </nav>
     </div>
     <div class="container footer-bottom">
-      <span>© ViudiraTech · 项目代码遵循各自仓库的开源许可证</span>
+      <span>© ViudiraTech · 项目代码遵循各自仓库的许可证</span>
       <span>数据来自 GitHub 公开 API</span>
     </div>
   </footer>`;

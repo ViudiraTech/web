@@ -1,6 +1,6 @@
 // Shared hero compositions (pixel space, y down) for the WebGL scene and the
 // Canvas 2D fallback.
-//   duo     — homepage: Uinxed crystal + SpaceOS-9 planet; the ribbon leaves
+//   duo     — homepage 「双星」: Uinxed crystal + SpaceOS-9 planet; the ribbon leaves
 //             the planet's ring, arcs over both and spirals into the crystal.
 //   uinxed  — Uinxed-Kernel page: one crystal; a warm stream enters from the
 //             top-left, wraps the crystal's right side and disperses below.
@@ -62,9 +62,10 @@ export function heroLayout(mode, W, H) {
       pts,
     };
   }
-  const R = narrow ? Math.min(W * 0.085, H * 0.09) : Math.min(H * 0.13, W * 0.07);
-  const C = narrow ? [W * 0.31, H * 0.5] : [W * 0.39, H * 0.52];
-  const P = narrow ? [W * 0.66, H * 0.5] : [W * 0.6, H * 0.52];
+  // Full-screen homepage stage: the bodies sit above the centred title.
+  const R = narrow ? Math.min(W * 0.12, H * 0.085) : Math.min(H * 0.115, W * 0.075);
+  const C = narrow ? [W * 0.29, H * 0.36] : [W * 0.385, H * 0.38];
+  const P = narrow ? [W * 0.68, H * 0.36] : [W * 0.6, H * 0.38];
   const mid = [(C[0] + P[0]) / 2, (C[1] + P[1]) / 2];
   return {
     mode: 'duo',

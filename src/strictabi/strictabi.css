@@ -25,8 +25,10 @@
   --sa-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
   --sa-container: 1440px;
   --sa-gutter: 32px;
-  --sa-prose: 676px;
-  --sa-wide: 1080px;
+  /* Copy and data share one measure: cards, charts and tables line up with
+     the paragraph above them and scroll inside their frame when wider. */
+  --sa-prose: 760px;
+  --sa-wide: 760px;
   /* Inline inset that keeps full-bleed content aligned to the container. */
   --sa-inset: max(var(--sa-gutter), calc((100% - var(--sa-container)) / 2 + var(--sa-gutter)));
   color-scheme: dark;

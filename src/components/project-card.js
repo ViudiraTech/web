@@ -17,7 +17,7 @@ export function projectCard(repo) {
     <h3>${escapeHtml(title)}</h3>
     <p class="project-card__desc">${escapeHtml(description)}</p>
     ${topics ? `<div class="chip-row">${topics}</div>` : ''}
-    ${kernelPageForRepo(repo.fullName) ? '<span class="project-card__kernel">查看介绍与 StrictABI 评测 →</span>' : ''}
+    ${kernelPageForRepo(repo.fullName) ? '<span class="project-card__kernel">阅读介绍与 StrictABI 评测 →</span>' : ''}
     <div class="project-card__meta">
       ${repo.language ? `<span class="meta-item">${icons.code(14)} ${escapeHtml(repo.language)}</span>` : ''}
       <span class="meta-item">${icons.star(14)} ${repo.stars}</span>

@@ -134,7 +134,7 @@ void main(){
 const STREAM_VERT = /* glsl */ `
 attribute vec2 ref;
 uniform sampler2D tPos;uniform sampler2D tSeed;
-uniform float uPixelRatio;uniform float uTime;uniform float uIntro;uniform float uCamDist;uniform float uScale;
+uniform float uPixelRatio;uniform float uTime;uniform float uIntro;uniform float uCamDist;uniform float uScale;uniform float uDim;
 uniform vec3 cWarm;uniform vec3 cGold;uniform vec3 cWhite;uniform vec3 cCool;uniform vec3 cIce;uniform vec2 uWarm;uniform vec2 uFade;
 varying vec3 vColor;varying float vAlpha;varying float vKind;
 float hash(float n){return fract(sin(n)*43758.5453123);}
@@ -156,7 +156,7 @@ void main(){
   float tw=0.62+0.38*sin(uTime*(1.0+3.0*hash(h*3.3))+h*40.0);
   float fade=smoothstep(0.0,uFade.x,s)*(1.0-smoothstep(uFade.y,1.0,s));
   float intro=smoothstep(s-0.06,s,uIntro*1.12);
-  vAlpha=a*tw*fade*intro*mix(0.75,1.0,hash(h*5.1));
+  vAlpha=a*tw*fade*intro*uDim*mix(0.75,1.0,hash(h*5.1));
   vColor=col;vKind=kind;
   gl_PointSize=size*uPixelRatio*(uCamDist/max(-mv.z,0.1));
 }`;
@@ -531,6 +531,7 @@ export function heroWebGL(canvas, hostEl, { mode = 'duo' } = {}) {
       uTime: { value: 0 },
       uIntro: { value: reduce ? 1 : 0 },
       uCamDist: { value: camDist },
+      uDim: { value: 1 },
       uScale: { value: 1 },
       cWarm: { value: C.warm },
       cGold: { value: C.gold },
@@ -790,6 +791,7 @@ export function heroWebGL(canvas, hostEl, { mode = 'duo' } = {}) {
     if (hasGem) {
       const [cx, cy] = toWorld(...L.crystal);
       gemGroup.position.set(cx, cy, 0);
+      gemGroup.userData.baseX = cx;
       gemGroup.userData.baseY = cy;
       gemGroup.userData.scale = R * (mode === 'uinxed' ? 1.0 : 1.08);
       coreLight.position.set(cx, cy, 0.05);
@@ -889,8 +891,42 @@ export function heroWebGL(canvas, hostEl, { mode = 'duo' } = {}) {
   let intro = reduce ? 1 : 0;
   const ease = (x) => 1 - (1 - x) ** 3;
 
+  // Homepage stage: scroll progress 0 = both bodies, 1 = close on the Uinxed
+  // crystal, 2 = close on SpaceOS-9. Other heroes leave it at 0.
+  let travelTarget = 0;
+  let travel = 0;
+  const shot = { x: 0, y: 0, z: camDist, ox: 0, oy: 0, near: 0, gemX: 0 };
+  const frameShot = () => {
+    if (mode !== 'duo' || !current) return;
+    const s01 = (x) => {
+      const k = Math.min(1, Math.max(0, x));
+      return k * k * (3 - 2 * k);
+    };
+    const near = s01(travel);
+    const across = s01(travel - 1);
+    const [cx, cy] = toWorld(...current.crystal);
+    const [px, py] = toWorld(...current.planet);
+    const tall = W / H < 0.95;
+    const bx = cx + (px - cx) * across;
+    const by = cy + (py - cy) * across;
+    shot.x = bx * near;
+    shot.y = by * near;
+    // Pull back a little halfway across so the move reads as one arc.
+    const close = (tall ? 0.66 : 0.46) + 0.2 * Math.sin(Math.PI * across);
+    shot.z = camDist * (1 + (close - 1) * near);
+    shot.ox = (tall ? 0 : -W * 0.2) * near;
+    shot.oy = (tall ? H * 0.18 : 0) * near;
+    // Clear the copy side: the stream thins out, the crystal drifts off frame
+    // once the camera has moved on, and the core dims as we get close to it.
+    shot.near = near;
+    shot.gemX = -across * 1.5 * (tall ? 0.6 : 1);
+    if (near > 0.0005) camera.setViewOffset(W, H, shot.ox, shot.oy, W, H);
+    else camera.clearViewOffset();
+  };
+
   const step = (dt) => {
     t += dt;
+    travel += (travelTarget - travel) * (1 - Math.exp(-dt * 5));
     if (!reduce) intro = Math.min(1, intro + dt / 2.6);
     const bodies = ease(Math.min(1, t / 1.4));
 
@@ -913,12 +949,13 @@ export function heroWebGL(canvas, hostEl, { mode = 'duo' } = {}) {
     streamMat.uniforms.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
     streamMat.uniforms.uTime.value = t;
     streamMat.uniforms.uIntro.value = ease(intro);
+    streamMat.uniforms.uDim.value = 1 - 0.86 * shot.near;
     starMat.uniforms.uTime.value = t;
     rdMat.uniforms.uTime.value = t;
     planetMat.uniforms.uTime.value = t;
     for (const m of [planetMat, ringMat, rdMat, atmoMat]) m.uniforms.uIntro.value = bodies;
     gemMat.opacity = bodies;
-    coreMat.uniforms.uGain.value = 4 * bodies * (0.93 + 0.07 * Math.sin(t * 2.1));
+    coreMat.uniforms.uGain.value = (4 - 2.6 * shot.near) * bodies * (0.93 + 0.07 * Math.sin(t * 2.1));
     coreLight.intensity = gemGroup.visible ? 3.2 * bodies : 0;
     flareMat.uniforms.uI.value = bodies * (0.85 + 0.15 * Math.sin(t * 1.3));
     dustMat.uniforms.uTime.value = t;
@@ -930,6 +967,10 @@ export function heroWebGL(canvas, hostEl, { mode = 'duo' } = {}) {
     const s = gemGroup.userData.scale * (0.82 + 0.18 * bodies);
     gemGroup.scale.setScalar(s);
     gemGroup.rotation.set(0.18 + mouse.py * 0.12, t * 0.28 + mouse.px * 0.35, -0.12 + Math.sin(t * 0.4) * 0.05);
+    if (gemGroup.visible) {
+      gemGroup.position.x = gemGroup.userData.baseX + shot.gemX;
+      gemHalo.position.x = gemGroup.position.x;
+    }
     gemGroup.position.y = gemGroup.userData.baseY + Math.sin(t * 0.8) * R * 0.05;
     const br = planetGroup.userData.baseRot || [1.22, 0.18, -0.34];
     planetGroup.rotation.set(br[0], br[1] + mouse.px * (mode === 'spaceos' ? 0.03 : 0.1), br[2]);
@@ -937,8 +978,9 @@ export function heroWebGL(canvas, hostEl, { mode = 'duo' } = {}) {
     planetGroup.getWorldQuaternion(invQ).invert();
     lightLocal.copy(lightW).applyQuaternion(invQ);
 
-    camera.position.set(mouse.px * 0.06, mouse.py * 0.04, camDist);
-    camera.lookAt(0, 0, 0);
+    frameShot();
+    camera.position.set(shot.x + mouse.px * 0.06, shot.y + mouse.py * 0.04, shot.z);
+    camera.lookAt(shot.x, shot.y, 0);
     composer.render(dt);
   };
 
@@ -1000,6 +1042,13 @@ export function heroWebGL(canvas, hostEl, { mode = 'duo' } = {}) {
       sync();
     },
     canPause: !reduce,
+    setProgress(p) {
+      travelTarget = p;
+      if (!raf && !reduce) {
+        travel = p;
+        step(0.0001);
+      }
+    },
     destroy() {
       paused = true;
       cancelAnimationFrame(raf);

@@ -54,23 +54,3 @@ export function mountKernel(root, id) {
     cleanup?.();
   };
 }
-
-// Homepage stage: the dual-body scene. Returns a cleanup.
-export function mountHomeStage(root) {
-  const stage = root.querySelector('[data-home-stage]');
-  const canvas = stage?.querySelector('[data-home-art]');
-  if (!stage || !canvas) return () => {};
-  const pause = document.createElement('button');
-  pause.type = 'button';
-  pause.className = 'sa-hero__pause';
-  stage.append(pause);
-  let stop = null;
-  let cancelled = false;
-  import('./hero-start.js').then(({ startHero }) => {
-    if (!cancelled) stop = startHero(canvas, stage, pause, 'duo');
-  });
-  return () => {
-    cancelled = true;
-    stop?.();
-  };
-}

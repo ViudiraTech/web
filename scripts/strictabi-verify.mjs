@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseCsv } from '../src/strictabi/csv.js';
 import { gainTable, weightedIndex } from '../src/strictabi/scoring.js';
+import { BENCHMARK } from '../src/data/benchmarks.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dataDir = path.join(root, 'public', 'data', 'strictabi');
@@ -131,6 +132,23 @@ for (const rel of versions.releases) {
   if (src) {
     const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'strictabi-import.mjs'), '--src', src, ...M.importArgs, '--check'], { encoding: 'utf8' });
     check(r.status === 0, `${tag} measured.json and CSV byte-identical to ${src} (${(r.stdout || r.stderr).trim()})`);
+  }
+}
+
+// The homepage article quotes the default release; keep the two in step.
+{
+  const rel = versions.releases.find((r) => r.id === versions.default);
+  const M = JSON.parse(fs.readFileSync(path.join(dataDir, rel.measured), 'utf8'));
+  check(BENCHMARK.release === versions.default && BENCHMARK.suite === M.suite.id && BENCHMARK.tests === M.matrix.rows, `homepage benchmark names ${BENCHMARK.release} (${BENCHMARK.suite}, ${BENCHMARK.tests} tests)`);
+  const [y, m, d] = rel.updatedAt.slice(0, 10).split('-').map(Number);
+  check(BENCHMARK.date === `${y} 年 ${m} 月 ${d} 日`, `homepage benchmark date ${BENCHMARK.date}`);
+  for (const t of BENCHMARK.targets) {
+    const measured = M.targets[t.id];
+    check(eq(measured.index, t.index), `homepage ${t.id} index ${t.index} == ${measured.index}`);
+    for (const dim of BENCHMARK.dims) {
+      const want = measured.dimensions[dim.id];
+      check(eq(want.score, t.dims[dim.id]) && Math.round(want.weight * 100) === dim.weight, `homepage ${t.id} ${dim.id} ${t.dims[dim.id]} (weight ${dim.weight}) == ${want.score}`);
+    }
   }
 }
 

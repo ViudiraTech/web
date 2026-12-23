@@ -46,9 +46,9 @@ function filterControl(repos, active) {
 export function projectExplorer(repos = [], { state = 'loading', active = 'All' } = {}) {
   const filtered = active === 'All' ? repos : repos.filter((repo) => repo.category === active);
   let content = filtered.map(projectCard).join('');
-  if (state === 'loading') content = '<div class="loading-state">正在读取 ViudiraTech GitHub 仓库…<div class="loading-bar"></div></div>';
-  else if (state === 'error') content = `<div class="empty-state"><p>GitHub API 暂时不可用。你仍可以直接前往 ViudiraTech GitHub 查看最新项目。</p>${siteAction({ label: `${icons.github(15)} 打开 GitHub`, href: 'https://github.com/ViudiraTech', variant: 'primary', compact: true, external: true, className: 'empty-state__action' })}</div>`;
-  else if (!filtered.length) content = '<div class="empty-state">这个分类下暂时没有公开仓库。</div>';
+  if (state === 'loading') content = '<div class="loading-state">正在读取公开仓库…<div class="loading-bar"></div></div>';
+  else if (state === 'error') content = `<div class="empty-state"><p>暂时无法连接 GitHub API。你仍然可以直接前往 GitHub 查看全部项目。</p>${siteAction({ label: `${icons.github(15)} 打开 GitHub`, href: 'https://github.com/ViudiraTech', variant: 'primary', compact: true, external: true, className: 'empty-state__action' })}</div>`;
+  else if (!filtered.length) content = '<div class="empty-state">这个分类下还没有公开仓库。</div>';
 
   return `
     <section class="section section--tight" id="projects">

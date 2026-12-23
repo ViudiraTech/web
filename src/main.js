@@ -11,7 +11,17 @@ import { community } from './components/community.js';
 import { activitySection } from './components/activity.js';
 import { joinSection } from './components/join.js';
 import { footer } from './components/footer.js';
-import { homeAbout, focusSection, featuredSection } from './components/home-sections.js';
+import {
+  availabilityList,
+  homeAvailability,
+  homeEvaluation,
+  homeKernels,
+  homeLayers,
+  homeLede,
+  homeLimits,
+  homeNext,
+  homeNotes,
+} from './components/home-sections.js';
 import { homeActivity } from './components/home-activity.js';
 import { pageIntro } from './components/page-intro.js';
 import { aboutCopy } from './components/about-copy.js';
@@ -34,7 +44,9 @@ import {
   destroyLiquidGlassWithin,
 } from './glass/liquid-glass.js';
 import { navSection, pageFromLocation, pageFromHref, routeHref } from './router/routes.js';
-import { KERNEL_PAGES, kernelPage, kernelPageForRepo, mountHomeStage, mountKernel } from './strictabi/shell.js';
+import { KERNEL_PAGES, kernelPage, kernelPageForRepo, mountKernel } from './strictabi/shell.js';
+import { mountStage } from './home/stage.js';
+import { mountFields, mountPanels } from './home/ambience.js';
 
 const app = document.querySelector('#app');
 let page = pageFromLocation();
@@ -57,8 +69,11 @@ function teardownRoute() {
 
 function mountRoute(main) {
   teardownRoute();
-  if (KERNEL_PAGES[page] && main) routeCleanup = mountKernel(main, page);
-  else if (page === 'home' && main) routeCleanup = mountHomeStage(main);
+  if (!main) return;
+  const stops = [mountFields(main)];
+  if (KERNEL_PAGES[page]) stops.push(mountKernel(main, page));
+  else if (page === 'home') stops.push(mountStage(main), mountPanels(main));
+  routeCleanup = () => stops.forEach((stop) => stop?.());
 }
 
 function stopDrawerTransitionWatch() {
@@ -102,14 +117,14 @@ let activityPromise = null;
 let routeSerial = 0;
 
 const routeMeta = {
-  home: ['ViudiraTech — 我们亲手构建系统', 'ViudiraTech 是由学生发起的独立开源技术社区，从零编写操作系统内核、系统编程语言、固件与开发者工具。'],
-  projects: ['项目 — ViudiraTech', 'ViudiraTech 公开项目与 GitHub 仓库浏览。'],
+  home: ['ViudiraTech — 从第一条指令开始', 'ViudiraTech 从零编写固件、操作系统内核、编程语言与开发工具。由学生发起，源码全部公开。'],
+  projects: ['项目 — ViudiraTech', '从固件到终端里的 AI 助手，浏览 ViudiraTech 的全部公开项目。'],
   'uinxed-kernel': ['Uinxed-Kernel — ViudiraTech', 'Uinxed-Kernel：ViudiraTech 社区驱动的 C 语言 x86-64 宏内核，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
   'spaceos-9': ['SpaceOS-9 — ViudiraTech', 'SpaceOS-9（SpaceKernel）：ViudiraTech 的 Rust 多架构前沿测试平台，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
   'glass-ui': ['Liquid UI Lab — ViudiraTech', 'ViudiraTech Liquid UI Lab：Backdrop Catalog 风格 Liquid Glass 控件实验室。'],
-  community: ['社区 — ViudiraTech', 'ViudiraTech 开源社区协作与参与方式。'],
-  activity: ['动态 — ViudiraTech', 'ViudiraTech GitHub Public Events 开发动态。'],
-  about: ['关于我们 — ViudiraTech', 'ViudiraTech 的故事、做事方式、技术版图与成员。'],
+  community: ['社区 — ViudiraTech', '了解如何参与 ViudiraTech：报告问题、提交代码、改进文档与测试。'],
+  activity: ['动态 — ViudiraTech', 'ViudiraTech 公开仓库的最新提交、发布与讨论。'],
+  about: ['关于我们 — ViudiraTech', 'ViudiraTech 的由来、原则、项目与成员。'],
   settings: ['设置 — ViudiraTech', '调整 ViudiraTech 网站界面的 Liquid Glass 透明度与模糊度。'],
   'glass-test': ['Liquid Glass Test — ViudiraTech', 'ViudiraTech Liquid Glass 折射测试。'],
   macos27: ['Apple OS 27 Simulator — ViudiraTech Easter Egg', 'ViudiraTech 隐藏的 OS 27 交互式系统模拟彩蛋：桌面端 macOS 27，手机端 iOS 27。'],
@@ -117,28 +132,28 @@ const routeMeta = {
 
 const pageIntros = {
   projects: {
-    eyebrow: '项目',
-    title: '全部公开项目',
-    copy: '数据实时来自 GitHub。点开任意项目可以查看语言构成与 README 摘要。',
+    title: '我们公开构建的一切',
+    copy: '从固件到终端里的 AI 助手，所有公开仓库都在这里。数据实时来自 GitHub。',
+    seed: 11.3,
   },
   community: {
-    eyebrow: '社区',
-    title: '一起参与',
-    copy: 'ViudiraTech 的协作完全公开。无论你想读代码、报告问题还是提交改动，都可以从这里开始。',
+    title: '与我们一起构建',
+    copy: '阅读代码，报告问题，或提交你的第一处改动。ViudiraTech 的协作对所有人公开。',
+    seed: 5.7,
   },
   activity: {
-    eyebrow: '动态',
-    title: '最近的开发动态',
-    copy: '组织内所有公开仓库的提交、发布、Issue 与 Pull Request。',
+    title: '工作，正在公开进行',
+    copy: '来自组织公开仓库的最新提交、发布、Issue 与 Pull Request。',
+    seed: 8.2,
   },
   about: {
-    eyebrow: '关于我们',
-    title: '一群想弄懂计算机每一层的学生',
+    title: '理解计算机的每一层',
+    seed: 14.6,
   },
 };
 
 function pageBody() {
-  if (page === 'home') return `${hero()}${homeAbout(repositories, repoState)}${focusSection()}${featuredSection(repositories)}${homeActivity(activity, activityState)}${joinSection()}`;
+  if (page === 'home') return `${hero()}${homeLede()}${homeLayers()}${homeKernels()}${homeEvaluation()}${homeLimits()}${homeAvailability(repositories)}${homeNext()}<div data-home-live="activity">${homeActivity(activity, activityState)}</div>${joinSection()}${homeNotes()}`;
   if (page === 'projects') return `${pageIntro(pageIntros.projects)}${projectExplorer(repositories, { state: repoState === 'error' ? 'error' : repoState === 'loading' ? 'loading' : 'ready', active: activeFilter })}`;
   if (page === 'community') return `${pageIntro(pageIntros.community)}${community()}${joinSection()}`;
   if (page === 'activity') return `${pageIntro(pageIntros.activity)}${activitySection(activity, activityState)}`;
@@ -241,7 +256,7 @@ function updateProjectGrid() {
   // visible on phones during rapid tab changes.
   destroyLiquidButtonsWithin(grid);
   destroyLiquidGlassWithin(grid);
-  grid.innerHTML = repos.length ? repos.map(projectCard).join('') : '<div class="empty-state">这个分类下暂时没有公开仓库。</div>';
+  grid.innerHTML = repos.length ? repos.map(projectCard).join('') : '<div class="empty-state">这个分类下还没有公开仓库。</div>';
   prepareReadabilityGlass(grid);
   hydrateLiquidGlass(grid).then(() => bindLiquidButtons(grid));
   bindProjectCards();
@@ -336,6 +351,21 @@ function bindGlobalInteractions() {
       remountTimer = 0;
       remountShell();
     }, 60);
+  });
+  window.addEventListener('launch:options', () => {
+    if (page !== 'home') return;
+    renderCurrentViewWithoutTransition();
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  });
+  // Footnote markers scroll within the page; a plain #note-1 would be read as
+  // a route by the hash router.
+  document.addEventListener('click', (event) => {
+    const ref = event.target.closest('[data-note]');
+    if (!ref) return;
+    event.preventDefault();
+    const target = document.querySelector(`#note-${ref.dataset.note}`);
+    target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    target?.focus({ preventScroll: true });
   });
   window.addEventListener('siteglass:change', (event) => {
     if (Boolean(event.detail?.liquid) === mountedLiquid) return;
@@ -513,6 +543,20 @@ function renderCurrentViewWithoutTransition() {
   hydrateCurrentView();
 }
 
+// Live GitHub data lands in place on the homepage: re-rendering the whole view
+// would restart the opening scene.
+function refreshHomeData(slot) {
+  const node = document.querySelector(`#main [data-home-live="${slot}"]`);
+  if (!node) return;
+  destroyLiquidButtonsWithin(node);
+  destroyLiquidGlassWithin(node);
+  node.innerHTML = slot === 'projects' ? availabilityList(repositories) : homeActivity(activity, activityState);
+  prepareReadabilityGlass(node);
+  hydrateLiquidGlass(node).then(() => bindLiquidButtons(node));
+  bindProjectCards();
+  initReveal();
+}
+
 async function navigateSpa(next, {
   historyMode = 'push',
   syncHeader = true,
@@ -575,7 +619,8 @@ function ensureRepos() {
     .catch(() => { repoState = 'error'; })
     .finally(() => {
       repoPromise = null;
-      if (needsRepos()) renderCurrentViewWithoutTransition();
+      if (page === 'home') refreshHomeData('projects');
+      else if (needsRepos()) renderCurrentViewWithoutTransition();
     });
   return repoPromise;
 }
@@ -591,7 +636,8 @@ function ensureActivity() {
     .catch(() => { activityState = 'error'; })
     .finally(() => {
       activityPromise = null;
-      if (needsActivity()) renderCurrentViewWithoutTransition();
+      if (page === 'home') refreshHomeData('activity');
+      else if (needsActivity()) renderCurrentViewWithoutTransition();
     });
   return activityPromise;
 }
@@ -603,6 +649,7 @@ function ensureDataForPage(target = page) {
 
 async function boot() {
   initTheme();
+  if (import.meta.env.DEV || import.meta.env.VITE_REVIEW === '1') (await import('./home/review.js')).installReview();
   if (!location.hash) history.replaceState({ page }, '', routeHref(page));
   mountedLiquid = getSiteGlassPreferences().liquid;
   mountShell();

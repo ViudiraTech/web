@@ -2,8 +2,8 @@ import { icons } from '../utils/icons.js';
 import { siteAction } from './site-action.js';
 
 export function joinSection({
-  title = '想一起写点底层的东西？',
-  copy = '不需要申请，也没有门槛。挑一个感兴趣的仓库读一读，从一个 Issue 或一处文档改进开始。',
+  title = '与我们一起构建',
+  copy = '无需申请。选择一个感兴趣的仓库，从阅读代码、提交 Issue 或改进一处文档开始。',
 } = {}) {
   return `<section class="section section--tight">
     <div class="container">
@@ -13,8 +13,8 @@ export function joinSection({
           <p>${copy}</p>
         </div>
         <div class="button-row">
-          ${siteAction({ label: `${icons.github(17)} 前往 GitHub`, href: 'https://github.com/ViudiraTech', variant: 'primary', external: true })}
-          ${siteAction({ label: `参与方式 ${icons.arrow(15)}`, href: '#/community' })}
+          ${siteAction({ label: `${icons.github(17)} 在 GitHub 上开始`, href: 'https://github.com/ViudiraTech', variant: 'primary', external: true })}
+          ${siteAction({ label: `了解参与方式 ${icons.arrow(15)}`, href: '#/community' })}
         </div>
       </div>
     </div>

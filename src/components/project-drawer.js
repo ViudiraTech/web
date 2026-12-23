@@ -25,7 +25,7 @@ export function drawerShell() {
       <div class="project-drawer__surface">
         ${closeButton()}
         <div class="project-drawer__content" data-drawer-content>
-          <div class="loading-state">选择一个项目查看详细信息。</div>
+          <div class="loading-state">选择一个项目，查看详细信息。</div>
         </div>
       </div>
     </aside>`;
@@ -47,7 +47,7 @@ function stripMarkdown(markdown = '') {
 
 function readmeExcerpt(text) {
   const clean = stripMarkdown(text);
-  if (!clean) return 'README 暂无可显示的文本摘要。';
+  if (!clean) return '这份 README 没有可以显示的文本摘要。';
   const excerpt = clean.length > 1200 ? `${clean.slice(0, 1200).trim()}…` : clean;
   return escapeHtml(excerpt);
 }
@@ -55,7 +55,7 @@ function readmeExcerpt(text) {
 function languageView(languages = {}) {
   const entries = Object.entries(languages).sort((a, b) => b[1] - a[1]);
   const total = entries.reduce((sum, [, bytes]) => sum + bytes, 0) || 1;
-  if (!entries.length) return '<p class="muted">GitHub 未返回语言统计。</p>';
+  if (!entries.length) return '<p class="muted">GitHub 没有返回语言统计。</p>';
   return `<div class="language-bars">${entries.slice(0, 7).map(([name, bytes]) => {
     const pct = (bytes / total) * 100;
     return `<div class="language-row"><span>${escapeHtml(name)}</span><div class="language-track"><span style="width:${pct.toFixed(1)}%"></span></div><span class="language-pct">${pct.toFixed(1)}%</span></div>`;
@@ -75,7 +75,7 @@ export function renderDrawer(repo, { readme = '', languages = {}, loading = fals
         </div>
       </div>
     </section>
-    <section class="drawer-section drawer-section-card"><h4>Topics</h4><div class="chip-row">${repo.topics.length ? repo.topics.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join('') : '<span class="muted">未设置公开 topics</span>'}</div></section>
+    <section class="drawer-section drawer-section-card"><h4>主题</h4><div class="chip-row">${repo.topics.length ? repo.topics.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join('') : '<span class="muted">未设置主题</span>'}</div></section>
     <section class="drawer-section drawer-section-card"><h4>语言构成</h4>${loading ? '<p class="muted">正在读取语言统计…</p>' : languageView(languages)}</section>
     <section class="drawer-section drawer-section-card"><h4>README 摘要</h4><div class="readme-summary">${loading ? '正在读取 README…' : readmeExcerpt(readme)}</div></section>
     <div class="button-row drawer-actions">

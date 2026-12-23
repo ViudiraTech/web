@@ -1,7 +1,7 @@
 // Starts a hero scene: WebGL (three.js GPGPU + bloom) when available, the
 // Canvas 2D version otherwise. Returns a cleanup function.
 
-function wirePause(button, driver) {
+export function wirePause(button, driver) {
   if (!button) return;
   if (driver.canPause === false) {
     button.hidden = true;
@@ -21,7 +21,7 @@ function wirePause(button, driver) {
   sync();
 }
 
-export function startHero(canvas, heroEl, pauseButton, mode) {
+export function startHero(canvas, heroEl, pauseButton, mode, { onReady } = {}) {
   let driver = null;
   let dead = false;
   const fallback = async () => {
@@ -33,6 +33,7 @@ export function startHero(canvas, heroEl, pauseButton, mode) {
     if (dead) return;
     driver = heroArt(fresh, null, mode);
     wirePause(pauseButton, driver);
+    onReady?.(driver);
   };
   import('./hero3d.js')
     .then((mod) => {
@@ -40,6 +41,7 @@ export function startHero(canvas, heroEl, pauseButton, mode) {
       if (!mod.webglAvailable()) return fallback();
       driver = mod.heroWebGL(canvas, heroEl, { mode });
       wirePause(pauseButton, driver);
+      onReady?.(driver);
       return undefined;
     })
     .catch((err) => {

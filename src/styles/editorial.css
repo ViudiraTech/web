@@ -328,50 +328,6 @@ html[data-site-glass='off'] .project-toolbar {
   line-height: 1.8;
 }
 
-/* ---------- Homepage stage ---------- */
-.hero.hero--stage {
-  padding: var(--header-h) 0 72px;
-}
-.hero--stage .sa-hero {
-  --sa-gutter: 32px;
-  --sa-container: 1440px;
-  --sa-inset: max(var(--sa-gutter), calc((100% - var(--sa-container)) / 2 + var(--sa-gutter)));
-  position: relative;
-  height: clamp(460px, 68vh, 680px);
-  margin-bottom: 56px;
-  overflow: hidden;
-  color: #fff;
-  color-scheme: dark;
-}
-.hero--stage .sa-hero__title--links {
-  pointer-events: none;
-}
-.hero--stage .sa-hero__title--links a {
-  pointer-events: auto;
-  color: #f5f6fb;
-  text-decoration: none;
-  transition: opacity 0.2s ease;
-}
-.hero--stage .sa-hero__title--links a:hover {
-  opacity: 0.8;
-}
-.hero--stage .hero-intro {
-  max-width: 760px;
-  margin: 0 auto;
-  text-align: center;
-}
-.hero--stage .hero__title {
-  font-size: clamp(2.25rem, 2.4vw + 1.2rem, 4rem);
-  line-height: 1.15;
-}
-.hero--stage .hero-lead {
-  max-width: 40em;
-  margin-inline: auto;
-}
-.hero--stage .button-row {
-  justify-content: center;
-}
-
 /* ---------- Footer ---------- */
 .footer {
   border-top: 1px solid var(--border-subtle);
