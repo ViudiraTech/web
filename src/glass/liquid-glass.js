@@ -13,7 +13,12 @@ import { getSiteGlassPreferences } from './site-preferences.js';
 //   transparent/interactive;
 // - blur is an SVG primitive while the lens is active, so animation does not
 //   rewrite the whole backdrop-filter string every frame;
-// - off-screen Catalog controls are initialized lazily.
+// - off-screen Catalog controls are initialized lazily;
+// - controls over the ambient backdrop, a smooth gradient with nothing to
+//   refract, are drawn as a plain CSS material and never allocate a filter;
+// - dispersion uses one shared map and three taps. Only the Catalog reference
+//   demos run the full seven-tap spectrum;
+// - if scrolling cannot keep up, live lenses fall back to a native blur.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
@@ -203,8 +208,8 @@ function presetFor(element, profile) {
   };
 
   const presets = {
-    'header-backplate': { lensHeight: 24, lensAmount: 24, blur: 8, vibrancy: 1.08, surfaceRgb: '250 250 250', surfaceAlpha: 0.20, highlightAlpha: 1, innerShadowAlpha: 0.045, outerShadowAlpha: 0.10, mapResolution: 1 },
-    'mobile-menu': { lensHeight: 20, lensAmount: 22, blur: 7, surfaceAlpha: 0.28, highlightAlpha: 0.78 },
+    'header-backplate': { lensHeight: 22, lensAmount: 30, blur: 16, vibrancy: 1.35, surfaceRgb: '250 250 250', surfaceAlpha: 0.52, highlightAlpha: 1, innerShadowAlpha: 0.03, outerShadowAlpha: 0.10 },
+    'mobile-menu': { lensHeight: 20, lensAmount: 26, blur: 20, vibrancy: 1.3, surfaceRgb: '250 250 250', surfaceAlpha: 0.72, highlightAlpha: 0.9 },
 
     // macOS 27 simulator materials. These stay on the control/navigation layer:
     // window content uses standard material while toolbars, menus, Dock and
@@ -283,7 +288,15 @@ function spectralMatrix([r, g, b]) {
   return `${r} 0 0 0 0  0 ${g} 0 0 0  0 0 ${b} 0 0  0 0 0 1 0`;
 }
 
-function createFilter(id, chromatic) {
+// Cheap dispersion for everything outside the Catalog demos: the same map is
+// read three times at slightly different strengths, one channel each.
+const PRISM_TAPS = [
+  { name: 'r', gain: 0.14, weights: [1, 0, 0] },
+  { name: 'g', gain: 0, weights: [0, 1, 0] },
+  { name: 'b', gain: -0.14, weights: [0, 0, 1] },
+];
+
+function createFilter(id, chromatic, spectral) {
   const defs = ensureSharedDefs();
   const filter = document.createElementNS(SVG_NS, 'filter');
   filter.setAttribute('id', id);
@@ -321,7 +334,7 @@ function createFilter(id, chromatic) {
 
   // All map images come first so every displacement input already exists.
   const nodes = { images: {}, displacements: [] };
-  for (const name of chromatic ? SPECTRAL_TAPS.map((tap) => tap.name) : ['base']) {
+  for (const name of chromatic && spectral ? SPECTRAL_TAPS.map((tap) => tap.name) : ['base']) {
     nodes.images[name] = makeImage(name);
   }
 
@@ -337,8 +350,10 @@ function createFilter(id, chromatic) {
     nodes.displacements.push(makeDisp('refracted', 'base'));
   } else {
     let sum = '';
-    for (const tap of SPECTRAL_TAPS) {
-      nodes.displacements.push(makeDisp(`${tap.name}Disp`, tap.name));
+    for (const tap of spectral ? SPECTRAL_TAPS : PRISM_TAPS) {
+      const disp = makeDisp(`${tap.name}Disp`, spectral ? tap.name : 'base');
+      disp.glassGain = 1 + (tap.gain || 0);
+      nodes.displacements.push(disp);
       const matrix = document.createElementNS(SVG_NS, 'feColorMatrix');
       matrix.setAttribute('in', `${tap.name}Disp`);
       matrix.setAttribute('type', 'matrix');
@@ -373,9 +388,14 @@ function createFilter(id, chromatic) {
 // (see applyVisualState). Maps are built so samples stay in bounds even then.
 const MAX_OPTICAL_INTENSITY = 1.62;
 
-function mapsFor(width, height, radius, config) {
-  const res = clamp(config.mapResolution, 0.42, 1);
-  const key = [width, height, Math.round(radius * 10), config.lensHeight, config.lensAmount, Math.round((config.depthEffect || 0) * 1000), config.chromaticAberration ? 1 : 0, Math.round((config.aberrationStrength || 0) * 1000), Math.round(res * 100)].join(':');
+// The displacement field is smooth, so a map far below 1:1 looks the same once
+// the browser scales it up. The budget keeps generation under a few
+// milliseconds even for wide bars and dialogs.
+const MAP_PIXELS = 42000;
+
+function mapsFor(width, height, radius, config, spectral) {
+  const res = Math.min(clamp(config.mapResolution, 0.42, 1), Math.max(0.3, Math.sqrt(MAP_PIXELS / Math.max(width * height, 1))));
+  const key = [width, height, Math.round(radius * 10), config.lensHeight, config.lensAmount, Math.round((config.depthEffect || 0) * 1000), config.chromaticAberration && spectral ? 1 : 0, Math.round((config.aberrationStrength || 0) * 1000), Math.round(res * 100)].join(':');
   if (mapCache.has(key)) return mapCache.get(key);
 
   const w = clamp(Math.round(width * res), 40, 1400);
@@ -388,7 +408,7 @@ function mapsFor(width, height, radius, config) {
   const amount = config.lensAmount;
   const sx = width / w;
   const sy = height / h;
-  const chromatic = Boolean(config.chromaticAberration);
+  const chromatic = Boolean(config.chromaticAberration && spectral);
   // Spectral taps reach base ± dispersion, which is at most twice the bevel
   // vector; give the 8-bit maps that much headroom so the red/purple ends are
   // not clipped.
@@ -523,7 +543,11 @@ class LiquidBackdrop {
       if (Number.isFinite(alpha)) this.config.surfaceAlpha = alpha;
     }
     themeSiteGlass(this.config, element);
+    // The ambient scene is a soft gradient: bending it is invisible, but a
+    // filter per button would still be paid for on every scrolled frame.
+    if (element.dataset.glassBackdrop === 'ambient') element.dataset.glassSurfaceOnly = 'true';
     this.surfaceOnly = element.dataset.glassSurfaceOnly === 'true';
+    this.reference = Boolean(element.closest('.catalog-canvas'));
     this.surfaceFloorRatio = clamp(Number(element.dataset.glassSurfaceFloorRatio || 0), 0, 1);
     this.siteSettingsScoped = element.dataset.glassSettingsScope === 'site' || Boolean(element.closest('[data-glass-settings-scope="site"]'));
     this.suspended = false;
@@ -537,7 +561,7 @@ class LiquidBackdrop {
       && element.dataset.glassSampleMode === 'scroll-timeline'
       && supportsRootScrollTimeline();
     this.id = `viudira-liquid-${Math.random().toString(36).slice(2, 10)}`;
-    this.filter = this.surfaceOnly ? null : createFilter(this.id, this.config.chromaticAberration);
+    this.filter = this.surfaceOnly ? null : createFilter(this.id, this.config.chromaticAberration, this.reference);
     this.state = {
       intensity: Number(element.dataset.glassIntensity ?? this.config.intensity),
       blur: this.config.blur,
@@ -732,7 +756,8 @@ class LiquidBackdrop {
     const effectiveBlur = this.effectiveBlur();
     const opaqueIdle = effectiveSurfaceAlpha > 0.955 && !lensActive;
     const blurOnly = !lensActive && !opaqueIdle && effectiveBlur > 0.01;
-    const mode = lensActive ? 'lens' : blurOnly ? 'blur' : 'none';
+    const lite = glassLite && !this.reference;
+    const mode = lensActive && !lite ? 'lens' : (lensActive && effectiveBlur > 0.4) || blurOnly ? 'blur' : 'none';
     if (mode === this.lastFilterMode) return;
     this.lastFilterMode = mode;
 
@@ -754,44 +779,51 @@ class LiquidBackdrop {
     const s = this.state;
     const effectiveSurfaceAlpha = this.effectiveSurfaceAlpha(s.surfaceAlpha);
     const effectiveBlur = this.effectiveBlur(s.blur);
-    this.setCssVar('--lg-surface-alpha', String(effectiveSurfaceAlpha));
-    this.setCssVar('--lg-tint-alpha', String(clamp(s.tintAlpha, 0, 1)));
+    this.setCssVar('--lg-surface-alpha', effectiveSurfaceAlpha.toFixed(3));
+    this.setCssVar('--lg-tint-alpha', clamp(s.tintAlpha, 0, 1).toFixed(3));
     const press = clamp(s.press, 0, 1);
     const hover = clamp(s.hover || 0, 0, 1);
     const interactionEnergy = clamp(press * 0.82 + hover * 0.28, 0, 1);
-    this.setCssVar('--lg-highlight-alpha', String(clamp(s.highlightAlpha, 0, 1)));
-    this.setCssVar('--lg-inner-shadow-alpha', String(clamp(s.innerShadowAlpha * (1 + interactionEnergy * 0.24), 0, 1)));
-    this.setCssVar('--lg-outer-shadow-alpha', String(clamp(s.outerShadowAlpha * (1 + hover * 0.32 + press * 0.58), 0, 1)));
-    this.setCssVar('--lg-specular-alpha', String((0.075 + hover * 0.13 + press * 0.19).toFixed(4)));
-    this.setCssVar('--lg-specular-bloom', String((0.04 + hover * 0.07 + press * 0.10).toFixed(4)));
-    this.setCssVar('--lg-edge-energy', String((0.72 + hover * 0.18 + press * 0.26).toFixed(4)));
+    this.setCssVar('--lg-highlight-alpha', clamp(s.highlightAlpha, 0, 1).toFixed(3));
+    this.setCssVar('--lg-inner-shadow-alpha', clamp(s.innerShadowAlpha * (1 + interactionEnergy * 0.24), 0, 1).toFixed(3));
+    this.setCssVar('--lg-outer-shadow-alpha', clamp(s.outerShadowAlpha * (1 + hover * 0.32 + press * 0.58), 0, 1).toFixed(3));
+    this.setCssVar('--lg-specular-alpha', (0.075 + hover * 0.13 + press * 0.19).toFixed(3));
+    this.setCssVar('--lg-specular-bloom', (0.04 + hover * 0.07 + press * 0.10).toFixed(3));
+    this.setCssVar('--lg-edge-energy', (0.72 + hover * 0.18 + press * 0.26).toFixed(3));
     if (this.localSample) {
       if (this.tintLayer) this.tintLayer.style.background = `rgb(${this.config.tintRgb} / ${clamp(s.tintAlpha, 0, 1)})`;
       if (this.surfaceLayer) this.surfaceLayer.style.background = `rgb(${this.config.surfaceRgb} / ${effectiveSurfaceAlpha})`;
     }
 
-    this.setCssVar('--lg-press', String(press));
-    this.setCssVar('--lg-press-alpha', String(0.15 * press));
-    this.setCssVar('--lg-press-soft-alpha', String(0.08 * press));
-    this.setCssVar('--lg-pointer-x', `${clamp(s.pointerX, 0, 100).toFixed(2)}%`);
-    this.setCssVar('--lg-pointer-y', `${clamp(s.pointerY, 0, 100).toFixed(2)}%`);
+    this.setCssVar('--lg-press', press.toFixed(3));
+    this.setCssVar('--lg-press-alpha', (0.15 * press).toFixed(3));
+    this.setCssVar('--lg-press-soft-alpha', (0.08 * press).toFixed(3));
+    if (press > 0.002) {
+      this.setCssVar('--lg-pointer-x', `${clamp(s.pointerX, 0, 100).toFixed(1)}%`);
+      this.setCssVar('--lg-pointer-y', `${clamp(s.pointerY, 0, 100).toFixed(1)}%`);
+    }
+    // Promote to its own layer only while it moves.
+    const moving = press > 0.004;
+    if (moving !== this.promoted) {
+      this.promoted = moving;
+      this.element.style.willChange = moving ? 'transform' : '';
+    }
 
     if (!this.surfaceOnly && this.filter) {
       // Interaction energizes the lens itself, not just an overlay. This is the
       // key difference between a glass-looking button and a living glass control.
       const opticalIntensity = clamp(s.intensity * (1 + hover * 0.08 + press * 0.24), 0, MAX_OPTICAL_INTENSITY);
       const scale = this.vectorScale * opticalIntensity;
-      if (!Number.isFinite(this.lastDisplacementScale) || Math.abs(scale - this.lastDisplacementScale) > 0.012) {
+      if (!Number.isFinite(this.lastDisplacementScale) || Math.abs(scale - this.lastDisplacementScale) > 0.04) {
         this.lastDisplacementScale = scale;
-        const scaleText = scale.toFixed(3);
-        for (const node of this.filter.displacements) node.setAttribute('scale', scaleText);
+        for (const node of this.filter.displacements) node.setAttribute('scale', (scale * (node.glassGain || 1)).toFixed(2));
       }
 
       // Blur lives inside the SVG pipeline while the lens is active. Updating a
       // primitive attribute is materially cheaper than replacing backdrop-filter
       // strings every spring frame.
       const blur = effectiveBlur * (1 - hover * 0.045 - press * 0.16);
-      if (!Number.isFinite(this.lastBlur) || Math.abs(blur - this.lastBlur) > 0.02) {
+      if (!Number.isFinite(this.lastBlur) || Math.abs(blur - this.lastBlur) > 0.05) {
         this.lastBlur = blur;
         this.filter.gaussian.setAttribute('stdDeviation', (blur * 0.5).toFixed(3));
         if (this.lastFilterMode === 'blur') this.lastFilterMode = '';
@@ -846,7 +878,7 @@ class LiquidBackdrop {
     if (key === this.lastKey) return;
     this.lastKey = key;
 
-    const { urls, vectorScale } = mapsFor(width, height, radius, this.config);
+    const { urls, vectorScale } = mapsFor(width, height, radius, this.config, this.reference);
     this.vectorScale = vectorScale;
     this.filter.filter.setAttribute('width', String(width));
     this.filter.filter.setAttribute('height', String(height));
@@ -872,12 +904,53 @@ class LiquidBackdrop {
     this.surfaceLayer?.remove();
     this.element.style.removeProperty('backdrop-filter');
     this.element.style.removeProperty('-webkit-backdrop-filter');
+    this.element.style.removeProperty('will-change');
     this.element.classList.remove('liquid-live', 'liquid-local-sample');
     if (this.promotedStaticPosition) this.element.style.removeProperty('position');
     controllerMap.delete(this.element);
     delete this.element.dataset.liquidReady;
   }
 }
+
+// Frame governor. While the page scrolls, watch the real frame time; a device
+// that cannot hold about 40 fps with live lenses gets a native blur instead.
+let glassLite = false;
+let governorRaf = 0;
+let governorLast = 0;
+let governorFrames = [];
+
+function governorTick(now) {
+  governorRaf = 0;
+  if (governorLast) governorFrames.push(now - governorLast);
+  governorLast = now;
+  if (governorFrames.length < 40) {
+    governorRaf = requestAnimationFrame(governorTick);
+    return;
+  }
+  const sorted = governorFrames.sort((a, b) => a - b);
+  if (sorted[20] > 25) setGlassLite(true);
+  governorFrames = [];
+  governorLast = 0;
+}
+
+function setGlassLite(value) {
+  if (glassLite === value) return;
+  glassLite = value;
+  document.documentElement.dataset.glassTier = value ? 'lite' : 'full';
+  window.removeEventListener('scroll', watchFrames);
+  for (const controller of controllers) {
+    controller.lastFilterMode = '';
+    controller.applyFilterMode();
+  }
+}
+
+function watchFrames() {
+  if (governorRaf || glassLite || !controllers.some((c) => !c.surfaceOnly && !c.suspended)) return;
+  governorLast = 0;
+  governorFrames = [];
+  governorRaf = requestAnimationFrame(governorTick);
+}
+window.addEventListener('scroll', watchFrames, { passive: true });
 
 function ensureActivityObserver() {
   if (activityObserver || !('IntersectionObserver' in window)) return activityObserver;

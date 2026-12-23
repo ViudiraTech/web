@@ -28,6 +28,7 @@ function filterControl(repos, active) {
       mode: 'filter',
       ariaLabel: '项目分类筛选',
       live: true,
+      surfaceOnly: true,
       indicatorSurfaceRgb: '0 0 0',
       indicatorIdleAlpha: 0.10,
       indicatorPressedAlpha: 0.03,

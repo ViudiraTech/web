@@ -41,7 +41,9 @@ html[data-site-glass="off"] .ambient__mesh{animation-play-state:paused}
    The header never participates in a snapshot and never unmounts. Only <main> is
    captured while the real Bottom Tabs/lens animation keeps running. */
 html{view-transition-name:none}
-main{view-transition-name:viudira-page-content}
+/* Named only while a route changes: a permanent name turns <main> into a
+   backdrop root and Chromium then drops every backdrop blur inside it. */
+html.is-switching main{view-transition-name:viudira-page-content}
 
 ::view-transition-group(viudira-page-content){
   animation-duration:300ms;

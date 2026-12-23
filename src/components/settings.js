@@ -1,6 +1,7 @@
 import { liquidSlider, bindLiquidSliders } from './liquid-slider.js';
 import { liquidButton, bindLiquidButtons } from './liquid-button.js';
 import { liquidToggle, bindLiquidToggles } from './liquid-toggle.js';
+import { worldStill } from '../strictabi/hero-start.js';
 import { showLiquidDialog } from './liquid-dialog.js';
 import {
   DEFAULT_SITE_GLASS_PREFERENCES,
@@ -33,7 +34,7 @@ function masterRow(enabled) {
   return `<div class="settings-control settings-control--toggle" data-setting-row="liquid">
     <div class="settings-control__copy">
       <div class="settings-control__title"><strong>在整个网站启用液态玻璃</strong><output data-setting-output="liquid">${enabled ? '开启' : '关闭'}</output></div>
-      <p>关闭时网站使用平整的纸面风格，阅读最轻松，也最省电。开启后，导航、按钮与筛选器会换成可折射背景的 Liquid Glass，背景也会换成暖色场景。页头右侧的开关与这里同步。</p>
+      <p>关闭时，页面只有文字与留白，也最省电。开启后，导航、菜单与抽屉会变成能折射背景的液态玻璃，卡片换上同一种半透明材质。页头右侧的开关与这里同步。</p>
     </div>
     <div class="settings-control__toggle-wrap">
       ${liquidToggle({
@@ -50,7 +51,7 @@ function liquidReadabilityRow(enabled) {
   return `<div class="settings-control settings-control--toggle" data-setting-row="readabilityLiquid">
     <div class="settings-control__copy">
       <div class="settings-control__title"><strong>易读背景使用完整 Liquid Glass</strong><output data-setting-output="readabilityLiquid">${enabled ? '开启' : '关闭'}</output></div>
-      <p>仅在液态玻璃开启时生效。关闭时，正文的阅读底使用轻量 CSS 毛玻璃；开启后，这些阅读底切换为完整 Liquid Glass。项目卡与其它内容卡保持各自原有材质。</p>
+      <p>仅在液态玻璃开启时生效。开启后，标题与正文下方会多一层玻璃底；关闭时，文字直接排在背景上。卡片不受影响。</p>
     </div>
     <div class="settings-control__toggle-wrap">
       ${liquidToggle({
@@ -110,12 +111,11 @@ export function settingsPage() {
 
       <aside class="settings-preview reveal" aria-label="Liquid Glass 设置实时预览">
         <div class="settings-preview__scene">
-          <div class="settings-preview__orb settings-preview__orb--a"></div>
-          <div class="settings-preview__orb settings-preview__orb--b"></div>
+          <img class="settings-preview__photo" src="${worldStill('spaceos-9')}" alt="" decoding="async" />
           <div class="settings-preview__glass liquid-glass" data-glass-preset="header-backplate" data-glass-settings-scope="site" data-glass-live="true">
-            <span>LIVE PREVIEW</span>
-            <strong>Viudira Liquid Glass</strong>
-            <p>拖动左侧与下方的 Catalog Slider，这块玻璃和 Header 会同步变化。</p>
+            <span>实时预览</span>
+            <strong>一块玻璃，两个旋钮</strong>
+            <p>拖动滑块，这块玻璃与页头会一起变化。</p>
           </div>
         </div>
       </aside>

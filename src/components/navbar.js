@@ -74,7 +74,9 @@ function liquidNavbar(current) {
           mode: 'navigation',
           ariaLabel: 'ViudiraTech 主导航',
           live: true,
-          surfaceOnly: false,
+          // The bar behind it is already glass; glass on glass costs twice and
+          // reads worse.
+          surfaceOnly: true,
           navigateOnDrag: true,
           // Backdrop Catalog light-theme selected capsule: Black 10%
           // fading to Black 3% while pressed. Keep 60% of authored alpha as

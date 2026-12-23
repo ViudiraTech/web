@@ -57,8 +57,21 @@ function sweepButtonProxies({ sync = true } = {}) {
   }
 }
 
+let lazySweep = 0;
+
 function scheduleProxyLifecycleSweep() {
   if (proxyLifecycleRaf) return;
+  // Without portal proxies there is nothing to realign, only finished
+  // controllers to collect, and that can wait.
+  if (!proxyRoots.size) {
+    if (!lazySweep) {
+      lazySweep = window.setTimeout(() => {
+        lazySweep = 0;
+        sweepButtonProxies({ sync: false });
+      }, 600);
+    }
+    return;
+  }
   proxyLifecycleRaf = requestAnimationFrame(() => {
     proxyLifecycleRaf = 0;
     sweepButtonProxies({ sync: true });
