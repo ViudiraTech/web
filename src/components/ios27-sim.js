@@ -4,6 +4,7 @@ import { hydrateLiquidGlass, destroyLiquidGlassWithin } from '../glass/liquid-gl
 import { SpringValue, queueCatalogRender } from '../animation/catalog-motion.js';
 import { escapeHtml } from '../utils/html.js';
 import { appIcon, appIconUrl, fileIconUrl, symbol } from '../os27/icons.js';
+import { createGlassBaker, fogUrl } from '../glass/baked-glass.js';
 import { animate, clamp, lerp, reducedMotion, setReducedMotion } from '../os27/motion.js';
 import { player, timeText, tracks } from '../os27/player.js';
 import { calculate, createCalculator } from '../os27/calculator.js';
@@ -17,6 +18,11 @@ import {
  * Every running app is a real layer. Opening, going home and the app switcher
  * all move that layer with springs that can be caught mid-flight, so a finger
  * always takes over from wherever the motion happens to be.
+ *
+ * Rule for everything a finger moves: only transform and opacity change, on
+ * layers that already exist. No clip-path, no radius on live content that has to
+ * be painted again, no full-screen backdrop filter. Glass that sits on the
+ * wallpaper is rendered once (../glass/baked-glass.js).
  */
 
 export function prefersIos27Simulator() {
@@ -48,7 +54,10 @@ export function ios27Simulator() {
   const today = events.filter((e) => e.offset === 0);
   const now = new Date();
   const walls = (kind) => `<div class="ios-wall" data-wall="${kind}"><img class="is-light" src="${picture('ios-light')}" alt="" draggable="false" /><img class="is-dark" src="${picture('ios-dark')}" alt="" draggable="false" /></div>`;
-  return `<section class="ios27-sim" data-ios27-sim data-appearance="${dark ? 'dark' : 'light'}" aria-label="iOS 27 模拟器">
+  /* On a real phone the bottom edge belongs to the phone's own home gesture, so
+     the simulated screen ends above it (see "Real phones" below). */
+  const held = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  return `<section class="ios27-sim${held ? ' is-held' : ''}" data-ios27-sim data-appearance="${dark ? 'dark' : 'light'}" aria-label="iOS 27 模拟器">
     ${walls('home')}
     <div class="ios-home" data-home>
       <div class="ios-pages" data-pages>
@@ -59,8 +68,8 @@ export function ios27Simulator() {
         </div><div class="ios-grid">${GRID.map((id) => launcher(id)).join('')}</div></div>
         <div class="ios-page is-library"><button class="ios-library__search" type="button" data-spotlight>${symbol('search', 16)}App 资源库</button><div class="ios-library">${LIBRARY.map(([name, ids]) => `<section><div>${ids.map((id) => launcher(id, false)).join('')}</div><b>${name}</b></section>`).join('')}</div></div>
       </div>
-      <button class="ios-pill os-glass" type="button" data-spotlight data-pill>${symbol('search', 12)}<span>搜索</span><i class="is-on"></i><i></i></button>
-      <div class="ios-dock" data-dockbar><span class="ios-dock__glass liquid-glass" data-glass-preset="ios-dock" data-glass-live="true" data-glass-keep-active="true" aria-hidden="true"></span>${DOCK.map((id) => launcher(id, false)).join('')}</div>
+      <button class="ios-pill os-bake" type="button" data-spotlight data-pill data-bake="pill">${symbol('search', 12)}<span>搜索</span><i class="is-on"></i><i></i></button>
+      <div class="ios-dock" data-dockbar><span class="ios-dock__glass os-bake" data-bake="dock" aria-hidden="true"></span>${DOCK.map((id) => launcher(id, false)).join('')}</div>
     </div>
     <div class="ios-veil" data-veil></div>
     <div class="ios-apps" data-apps></div>
@@ -69,9 +78,10 @@ export function ios27Simulator() {
       ${walls('lock')}
       <div class="ios-lock"><div class="ios-lock__date" data-lock-date></div><div class="ios-lock__time" data-lock-time></div>${lockWidgets()}</div>
       <div class="ios-notes" data-notes>
-        ${[['messages', '内核小组', '好，页表那段多看两眼。', '刚刚'], ['calendar', today[0].title, `今天 ${today[0].time} 开始`, '10 分钟前'], ['photos', '新的回忆', '雾海之上，6 张照片', '1 小时前']].map(([id, title, text, time]) => `<article class="os-glass" data-note-app="${id}">${appIcon(id)}<div><b>${title}</b><p>${text}</p></div><time>${time}</time></article>`).join('')}
+        ${[['messages', '内核小组', '好，页表那段多看两眼。', '刚刚'], ['calendar', today[0].title, `今天 ${today[0].time} 开始`, '10 分钟前'], ['photos', '新的回忆', '雾海之上，6 张照片', '1 小时前']].map(([id, title, text, time]) => `<article class="os-bake" data-bake="note" data-note-app="${id}">${appIcon(id)}<div><b>${title}</b><p>${text}</p></div><time>${time}</time></article>`).join('')}
       </div>
-      <div class="ios-lock__actions"><button class="os-glass" type="button" data-torch aria-label="手电筒">${symbol('torch', 24)}</button><span>向上轻扫以解锁</span><button class="os-glass" type="button" data-lock-camera aria-label="相机">${symbol('camera', 25)}</button></div>
+      <div class="ios-lock__actions"><button class="os-bake" data-bake="round" type="button" data-torch aria-label="手电筒">${symbol('torch', 24)}</button><span>向上轻扫以解锁</span><button class="os-bake" data-bake="round" type="button" data-lock-camera aria-label="相机">${symbol('camera', 25)}</button></div>
+      <i class="ios-cover__shade" data-shade></i>
     </div>
     <div class="ios-cc" data-cc aria-hidden="true"></div>
     <div class="ios-dimmer" data-dimmer aria-hidden="true"></div>
@@ -79,7 +89,8 @@ export function ios27Simulator() {
     <button class="ios-island" type="button" data-island aria-label="灵动岛"></button>
     <div class="ios-homebar" data-homebar><i></i></div>
     <div class="ios-menu-layer" data-menu-layer></div>
-  </section>`;
+    <p class="ios-toast" data-toast role="status"></p>
+  </section>${held ? '<p class="ios-chin" data-chin aria-hidden="true">从横条处上滑，不会退出浏览器</p>' : ''}`;
 }
 
 export function bindIos27Simulator(root = document.querySelector('[data-ios27-sim]')) {
@@ -102,7 +113,12 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   const island = $('[data-island]');
   let W = root.clientWidth;
   let H = root.clientHeight;
+  const wallEl = $('[data-wall="home"]');
+  const dockEl = $('[data-dockbar]');
+  const shade = $('[data-shade]');
+  const pillEl = $('[data-pill]');
   const running = new Map();
+  const ready = new Map();
   const captured = [];
   const state = { mode: 'home', app: null, locked: true, page: 0, brightness: 1, appearanceAuto: true };
   const toggles = { airplane: false, cellular: true, wifi: true, bluetooth: true, focus: false, rotation: true, torch: false };
@@ -131,14 +147,12 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
         if (Math.hypot(d.dx, d.dy) < slop) return;
         if (begin && begin(d.dx, d.dy) === false) { session.abort(); return; }
         on = true;
-        root.classList.add('is-dragging');
       }
       move?.(d.dx, d.dy, e);
     }, options);
     const finish = (e) => {
       if (e.pointerId !== id) return;
       session.abort();
-      root.classList.remove('is-dragging');
       const t = performance.now();
       const old = log.find(([at]) => t - at < 90) || log[log.length - 1];
       const last = log[log.length - 1];
@@ -160,13 +174,13 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     const c = clamp(coverSpring.value);
     const s = 1 - 0.09 * d - 0.14 * c;
     homeEl.style.transform = `scale(${s.toFixed(4)})`;
-    homeEl.style.opacity = clamp(1 - d * 0.9 - c * 0.8).toFixed(3);
-    homeEl.style.visibility = d > 0.995 || c > 0.995 ? 'hidden' : 'visible';
-    $('[data-wall="home"]').style.transform = `scale(${(1 + 0.1 * d + 0.06 * c).toFixed(4)})`;
+    wallEl.style.transform = `scale(${(1 + 0.1 * d).toFixed(4)})`;
+    const o = clamp(1 - d * 0.9 - c * 0.8, 0.01).toFixed(3);
+    for (const el of [pages, dockEl, pillEl]) el.style.opacity = o;
     pages.style.transform = `translate3d(${(-pageSpring.value * W).toFixed(2)}px,0,0)`;
-    const lib = clamp(pageSpring.value);
-    $('[data-dockbar]').style.transform = `translateY(${(lib * 175).toFixed(1)}px)`;
-    $('[data-pill]').style.transform = `translate(-50%,${(lib * 175).toFixed(1)}px)`;
+    const down = `translate3d(0,${(clamp(pageSpring.value) * 175).toFixed(1)}px,0)`;
+    dockEl.style.transform = down;
+    pillEl.style.transform = down;
   }
   function goPage(index, velocity = 0) {
     state.page = clamp(index, 0, 1);
@@ -188,20 +202,27 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   }
   function layerFor(id) {
     if (running.has(id)) return running.get(id);
+    const layer = ready.get(id) || build(id);
+    ready.delete(id);
+    running.set(id, layer);
+    if (running.size > 6) { const oldest = [...running.values()].filter((l) => l !== layer).sort((a, b) => a.order - b.order)[0]; discard(oldest); }
+    return layer;
+  }
+  function build(id) {
     const app = APPS[id];
     const el = document.createElement('div');
     el.className = 'ios-card';
     el.dataset.app = id;
-    el.innerHTML = `<div class="ios-card__tag">${appIcon(id)}<b>${LABELS[id]}</b></div><div class="ios-card__screen${app.dark ? ' is-dark-app' : ''}"><div class="ios-app ios-app--${id}">${app.view()}</div><img class="ios-card__icon" src="${appIconUrl(id)}" alt="" draggable="false" /></div>`;
-    el.classList.add('is-shown');
+    el.innerHTML = `<div class="ios-card__tag">${appIcon(id)}<b>${LABELS[id]}</b></div><div class="ios-card__clip"><div class="ios-card__clip"><div class="ios-card__screen${app.dark ? ' is-dark-app' : ''}"><div class="ios-app ios-app--${id}">${app.view()}</div><img class="ios-card__icon" src="${appIconUrl(id)}" alt="" draggable="false" /></div></div></div>`;
+    el.classList.add('is-warm');
     appsEl.append(el);
-    const layer = { id, app, el, screen: $('.ios-card__screen', el), icon: $('.ios-card__icon', el), tag: $('.ios-card__tag', el), cleanup: [], closing: false, order: 0 };
+    const layer = { id, app, el, clips: $$('.ios-card__clip', el), screen: $('.ios-card__screen', el), icon: $('.ios-card__icon', el), tag: $('.ios-card__tag', el), cleanup: [], closing: false, order: 0 };
     const draw = () => renderLayer(layer);
     Object.assign(layer, { x: spring(W / 2, draw), y: spring(H / 2, draw), w: spring(W, draw), h: spring(H, draw), m: spring(0, draw) });
-    running.set(id, layer);
     app.bind?.(layer, el);
     mount(el);
-    if (running.size > 7) { const oldest = [...running.values()].filter((l) => l !== layer).sort((a, b) => a.order - b.order)[0]; discard(oldest); }
+    /* One laid-out frame while invisible; content-visibility keeps the result. */
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('is-warm')));
     return layer;
   }
   function discard(layer) {
@@ -218,11 +239,26 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     layer.el.style.transform = `translate3d(${(layer.x.value - w / 2).toFixed(2)}px,${(layer.y.value - h / 2).toFixed(2)}px,0) scale(${k.toFixed(5)})`;
     const away = clamp((W - w) / (W * 0.05));
     const radius = lerp(w * 0.235, 40 * away, m) / k;
-    const full = m > 0.999 && away < 0.001;
-    layer.screen.style.clipPath = full ? 'none' : `inset(0 0 ${Math.max(0, H - h / k).toFixed(2)}px 0 round ${radius.toFixed(2)}px)`;
+    /* Two rounded windows, the inner one pushed up by what must be cut off:
+       the outer rounds the top corners, the inner the bottom ones. */
+    const cut = Math.max(0, H - h / k).toFixed(1);
+    const round = `${radius < 0.3 ? 0 : radius.toFixed(1)}px`;
+    layer.clips.forEach((clip) => { clip.style.borderRadius = round; });
+    layer.clips[1].style.transform = `translate3d(0,${-cut}px,0)`;
+    layer.screen.style.transform = `translate3d(0,${cut}px,0)`;
+    layer.el.classList.toggle('is-away', away > 0.001 || m < 0.999);
     layer.icon.style.opacity = clamp(1 - (m - 0.18) / 0.4).toFixed(3);
-    layer.icon.style.visibility = m > 0.6 ? 'hidden' : '';
     if (layer.closing && layer.w.isSettled(3) && layer.x.isSettled(3) && layer.y.isSettled(3)) finishClose(layer);
+  }
+  /* Apps are built while nothing else is happening, so opening one only moves it. */
+  const idle = window.requestIdleCallback ? (task) => requestIdleCallback(task) : (task) => setTimeout(task, 60);
+  let touched = -1000;
+  function warm(ids) {
+    const id = ids.find((name) => !running.has(name) && !ready.has(name));
+    if (!id || !root.isConnected) return;
+    const still = performance.now() - touched > 700 && state.mode !== 'switcher';
+    if (still) ready.set(id, build(id));
+    setTimeout(() => idle(() => warm(ids)), still ? 160 : 500);
   }
   function finishClose(layer) {
     layer.closing = false;
@@ -285,11 +321,14 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     layer.h.to(at.w, { ...s, dampingRatio: 0.92 });
     layer.m.to(0, { stiffness: 150, dampingRatio: 1, threshold: 0.001 });
   }
+  /* Full-screen pictures and the player are dark in either appearance. */
+  const inkFor = (app) => root.classList.toggle('is-ink-light', Boolean(app?.el.querySelector('.ios-now[aria-hidden="false"], .ios-viewer:not([hidden])')));
+  const inHomeZone = (event) => local(event).y > H - HOME_ZONE;
   function setMode(mode, app) {
     state.mode = mode;
     state.app = app;
     root.dataset.mode = mode;
-    root.classList.toggle('is-ink-light', Boolean(app?.el.querySelector('.ios-now[aria-hidden="false"]')));
+    inkFor(app);
     const light = mode === 'app' && !app.app.dark && root.dataset.appearance === 'light';
     root.classList.toggle('is-ink-dark', light);
     veil.classList.toggle('is-on', mode === 'switcher');
@@ -355,6 +394,51 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     });
   }
 
+  /* Real phones ------------------------------------------------------------
+     Pages cannot turn off the system's swipe up, and iPhone Safari has no
+     element fullscreen. So: nothing here starts in the bottom strip, the
+     system's back gesture steps back inside the simulator first, and tapping
+     the bar is an alternative to swiping it. */
+  const held = root.classList.contains('is-held');
+  const HOME_ZONE = held ? 36 : 26;
+  const EDGE_ZONE = held ? 44 : 24;
+  const toastEl = $('[data-toast]');
+  let toastTimer = 0;
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('is-on'), 2200);
+  }
+  function stepBack() {
+    const menu = $('[data-menu-layer]');
+    if (menu.firstChild) { menu.innerHTML = ''; return; }
+    if (ccSpring.target) { setCC(0); return; }
+    if (spotSpring.target) { closeSpot(); return; }
+    if (coverSpring.target && !state.locked) { setCover(false); return; }
+    if (state.mode === 'app' && state.app?.back?.()) return;
+    if (state.mode === 'app' && state.app?.nav?.depth > 1) { state.app.nav.pop(); return; }
+    if (state.mode !== 'home') { goHome(); return; }
+    if (state.page) { goPage(0); return; }
+    toast('再返回一次，退出模拟器');
+  }
+  if (held) {
+    /* A spare history entry catches one back gesture. It is laid down again on
+       the next touch, so two in a row still leave. */
+    let guarded = false;
+    root.addEventListener('pointerup', () => {
+      if (guarded) return;
+      guarded = true;
+      setTimeout(() => { if (root.isConnected) history.pushState({ page: 'macos27', guard: true }, '', location.href); }, 0);
+    }, { signal });
+    window.addEventListener('popstate', () => {
+      if (!guarded || !root.isConnected || !location.hash.startsWith('#/macos27')) return;
+      guarded = false;
+      stepBack();
+    }, { signal });
+    setTimeout(() => $('[data-chin]', root.parentElement)?.classList.add('is-quiet'), 9000);
+  }
+
   /* Bottom edge: home, switcher, neighbouring app */
   function homeGesture(event) {
     if (spotSpring.target) { track(event, { end: ({ dy }) => { if (dy < -10) closeSpot(); } }); return; }
@@ -388,7 +472,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
         depth.direct(1 - p * 0.5);
       },
       end: ({ dx, dy, vx, vy, moved }) => {
-        if (!moved) return;
+        if (!moved) { goHome(); return; }
         if (axis === 'x') {
           if (peek.older && (dx > W * 0.3 || vx > 500)) {
             const older = peek.older;
@@ -409,10 +493,10 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
 
   /* Cover sheet: lock screen and Notification Center are the same thing ---- */
   function renderCover() {
-    const c = clamp(coverSpring.value, 0, 1.02);
+    const c = clamp(coverSpring.value);
     cover.style.transform = `translate3d(0,${(-(1 - c) * 100).toFixed(3)}%,0)`;
-    cover.style.visibility = c < 0.002 ? 'hidden' : 'visible';
-    cover.classList.toggle('is-moving', c < 0.998);
+    shade.style.opacity = clamp(c * 7).toFixed(3);
+    cover.inert = c < 0.002;
     root.classList.toggle('is-covered', c > 0.55);
     renderHome();
   }
@@ -431,7 +515,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
       move: (dx, dy) => { if (axis === 'x') { note.style.transform = `translateX(${dx < 0 ? dx : dx * 0.2}px)`; note.style.opacity = clamp(1 + dx / (W * 0.9)); return; } coverSpring.direct(clamp(start + dy / H, 0, 1)); },
       end: ({ dx, dy, vx, vy, moved, event: e }) => {
         if (axis === 'x' && moved) {
-          if (dx < -W * 0.3 || vx < -600) { const h = note.offsetHeight; animate(note, [{ transform: `translateX(${dx}px)`, height: `${h}px`, marginBottom: '0px' }, { transform: `translateX(${-W * 1.2}px)`, height: `${h}px`, offset: 0.5 }, { transform: `translateX(${-W * 1.2}px)`, height: '0px', marginBottom: '-8px' }], { duration: 380, easing: 'ease-out' }).finished.then(() => note.remove(), () => {}); } else { note.style.transform = ''; note.style.opacity = ''; animate(note, [{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { response: 0.3 }); }
+          if (dx < -W * 0.3 || vx < -600) { const h = note.offsetHeight; animate(note, [{ transform: `translateX(${dx}px)`, height: `${h}px`, marginBottom: '0px' }, { transform: `translateX(${-W * 1.2}px)`, height: `${h}px`, offset: 0.5 }, { transform: `translateX(${-W * 1.2}px)`, height: '0px', marginBottom: '-8px' }], { duration: 380, easing: 'ease-out' }).finished.then(() => { note.remove(); bakeGlass('note'); }, () => {}); } else { note.style.transform = ''; note.style.opacity = ''; animate(note, [{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { response: 0.3 }); }
           return;
         }
         if (!moved) { if (note) { setCover(false); open(note.dataset.noteApp, { x: W / 2, y: H * 0.7, w: W * 0.9, h: 76, el: null }); note.remove(); } else if (!e.target.closest('button')) animate(cover, [{ transform: 'none' }, { transform: 'translateY(-22px)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); return; }
@@ -446,7 +530,8 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   function renderCC() {
     const v = clamp(ccSpring.value, 0, 1.15);
     cc.style.opacity = clamp(v * 1.2).toFixed(3);
-    cc.style.visibility = v < 0.004 ? 'hidden' : 'visible';
+    cc.classList.toggle('is-on', v > 0.004);
+    cc.inert = v < 0.004;
     const body = cc.firstElementChild;
     if (body) body.style.transform = `translate3d(0,${((1 - v) * -46).toFixed(2)}px,0) scale(${(0.92 + 0.08 * v).toFixed(4)})`;
     root.classList.toggle('is-control', v > 0.5);
@@ -454,7 +539,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   const round = (id, icon, label) => `<button type="button" class="ios-cc__round${toggles[id] ? ' is-on' : ''}" data-cc-toggle="${id}" aria-label="${label}">${symbol(icon, 22)}</button>`;
   function buildCC() {
     if (cc.firstElementChild) return;
-    cc.innerHTML = `<div class="ios-cc__body"><header><button type="button" data-cc-exit aria-label="退出模拟器">${symbol('power', 22)}</button></header>
+    cc.innerHTML = `<div class="ios-cc__body"><header>${document.fullscreenEnabled ? '<button type="button" data-cc-full>全屏</button>' : ''}<button type="button" data-cc-exit aria-label="退出模拟器">${symbol('power', 22)}</button></header>
       <div class="ios-cc__grid">
         <section class="ios-cc__net">${round('airplane', 'airplane', '飞行模式')}${round('cellular', 'cellular', '蜂窝数据')}${round('wifi', 'wifi', '无线局域网')}${round('bluetooth', 'bluetooth', '蓝牙')}</section>
         <section class="ios-cc__music" data-cc-music></section>
@@ -520,7 +605,8 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   function renderSpot() {
     const v = clamp(spotSpring.value, 0, 1.1);
     spot.style.opacity = clamp(v * 1.3).toFixed(3);
-    spot.style.visibility = v < 0.004 ? 'hidden' : 'visible';
+    spot.classList.toggle('is-on', v > 0.004);
+    spot.inert = v < 0.004;
     $('[data-spot-list]').style.transform = `translate3d(0,${((v - 1) * 60).toFixed(2)}px,0)`;
     $('label', spot).style.transform = `translate3d(0,${((1 - v) * 50).toFixed(2)}px,0)`;
     if (state.mode === 'home') depth.direct(clamp(v) * 0.75);
@@ -622,13 +708,48 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   function appearance(mode) {
     root.dataset.appearance = mode;
     $('[data-cc-dark]')?.classList.toggle('is-on', mode === 'dark');
+    paintGlass();
     if (state.mode === 'app') setMode('app', state.app);
   }
   function wallpaper(index) {
     $$('.ios-wall').forEach((el) => { $('.is-light', el).src = picture(WALLS[index][0]); $('.is-dark', el).src = picture(WALLS[index][1]); });
     state.wall = index;
+    paintGlass();
   }
-  function leave() { location.hash = '#/settings'; }
+
+  /* Glass on the wallpaper, rendered once per wallpaper and size. */
+  const baker = createGlassBaker();
+  const PANES = {
+    dock: { bezel: 22, depth: 34, blur: 5, tint: 0.14 },
+    pill: { bezel: 12, depth: 18, blur: 4, tint: 0.1 },
+    round: { bezel: 18, depth: 30, blur: 2.5, tint: 0.08 },
+    note: { bezel: 18, depth: 26 },
+  };
+  function bakeGlass(kind) {
+    if (!baker) return;
+    const dark = root.dataset.appearance === 'dark';
+    const level = (state.glass ?? 45) / 100;
+    PANES.note.blur = lerp(4, 20, level);
+    PANES.note.tint = lerp(dark ? 0.12 : 0.28, 0.88, level);
+    $$(kind ? `[data-bake="${kind}"]` : '[data-bake]').forEach((el) => {
+      let x = 0;
+      let y = 0;
+      for (let n = el; n && n !== root; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+      let canvas = $(':scope > canvas', el);
+      if (!canvas) { canvas = document.createElement('canvas'); el.prepend(canvas); }
+      const done = baker.draw(canvas, { x, y, width: el.offsetWidth, height: el.offsetHeight, radius: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20, fill: dark ? [0.1, 0.11, 0.14] : [0.97, 0.98, 1], ...PANES[el.dataset.bake] });
+      el.classList.toggle('is-baked', done);
+    });
+  }
+  async function paintGlass() {
+    const image = $(root.dataset.appearance === 'dark' ? '.is-dark' : '.is-light', wallEl);
+    const source = image.src;
+    try { await image.decode(); } catch { return; }
+    if (!root.isConnected || image.src !== source || !W || !H) return;
+    root.style.setProperty('--ios-fog', `url(${fogUrl(image, W, H)})`);
+    if (baker) { baker.setScene(image, W, H); bakeGlass(); }
+  }
+  function leave() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); location.hash = '#/settings'; }
 
   /* Navigation stacks inside apps ----------------------------------------- */
   function navStack(layer, first) {
@@ -718,7 +839,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
           const key = event.target.closest('[data-setting-slider]')?.dataset.settingSlider;
           const v = Number(event.detail?.value) / 100;
           if (key === 'brightness') { state.brightness = v; paintFaders(); }
-          if (key === 'glass') { state.glass = v * 100; root.style.setProperty('--os-glass-a', lerp(0.3, 0.92, v).toFixed(3)); root.style.setProperty('--os-glass-blur', `${lerp(10, 38, v).toFixed(0)}px`); }
+          if (key === 'glass') { state.glass = v * 100; root.style.setProperty('--os-glass-a', lerp(0.3, 0.92, v).toFixed(3)); root.style.setProperty('--os-glass-blur', `${lerp(10, 38, v).toFixed(0)}px`); bakeGlass('note'); }
         });
         el.addEventListener('liquidtoggle:change', (event) => {
           const key = event.target.closest('[data-setting-toggle]')?.dataset.settingToggle;
@@ -810,12 +931,14 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
             : `<div class="ios-scroll"><h1>图库</h1><div class="ios-photos__grid">${all().map(thumb).join('')}</div></div>`;
         };
         let current = 0;
+        const closeViewer = () => { viewer.hidden = true; inkFor(layer); };
         const zoom = (id, button) => {
           const items = all();
           current = Math.max(0, items.findIndex((p) => p.id === id));
           const p = items[current];
           viewer.innerHTML = `<header><button type="button" class="ios-round" data-close aria-label="返回">${symbol('back', 19)}</button><span><b>${p.place}</b><small>${p.date}</small></span><button type="button" class="ios-round" aria-label="收藏">${symbol('heart', 19)}</button></header><img src="${p.src || picture(p.id)}" alt="${p.title}" draggable="false" />`;
           viewer.hidden = false;
+          inkFor(layer);
           if (button) {
             const base = root.getBoundingClientRect();
             const r = button.getBoundingClientRect();
@@ -824,7 +947,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
           }
         };
         viewer.addEventListener('pointerdown', (event) => {
-          if (event.target.closest('button')) return;
+          if (event.target.closest('button') || inHomeZone(event)) return;
           const img = $(':scope > img', viewer);
           let axis = '';
           event.stopPropagation();
@@ -838,15 +961,16 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
               viewer.style.background = '';
               const items = all();
               const step = dx < -W * 0.25 || vx < -400 ? 1 : dx > W * 0.25 || vx > 400 ? -1 : 0;
-              if (axis === 'y' && (Math.abs(dy) > 110 || Math.abs(vy) > 600)) { viewer.hidden = true; return; }
+              if (axis === 'y' && (Math.abs(dy) > 110 || Math.abs(vy) > 600)) { closeViewer(); return; }
               if (axis === 'x' && step && items[current + step]) { zoom(items[current + step].id); animate($(':scope > img', viewer), [{ transform: `translateX(${step * W + dx}px)` }, { transform: 'none' }], { response: 0.38, damping: 1 }); return; }
               animate(img, [{ transform: from }, { transform: 'none' }], { response: 0.36, damping: 0.84 });
             },
           });
         });
         el.addEventListener('liquidtabs:change', (event) => show(event.detail?.tabId));
-        el.addEventListener('click', (event) => { const b = event.target.closest('[data-photo]'); if (b) zoom(b.dataset.photo, b); if (event.target.closest('[data-close]')) viewer.hidden = true; });
+        el.addEventListener('click', (event) => { const b = event.target.closest('[data-photo]'); if (b) zoom(b.dataset.photo, b); if (event.target.closest('[data-close]')) closeViewer(); });
         layer.refresh = () => show('library');
+        layer.back = () => { const open = !viewer.hidden; closeViewer(); return open; };
         show('library');
       },
       shown: (layer) => { if (captured.length !== layer.seen) { layer.seen = captured.length; layer.refresh(); } },
@@ -1036,7 +1160,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
         const mini = $('[data-expand]', el);
         const now = $('[data-now]', el);
         const rise = spring(0, () => { const v = clamp(rise.value, 0, 1.02); now.style.transform = `translate3d(0,${((1 - v) * 101).toFixed(2)}%,0)`; now.style.visibility = v < 0.003 ? 'hidden' : 'visible'; });
-        const setNow = (on, velocity = 0) => { rise.velocity = velocity; rise.to(on ? 1 : 0, SPRING_SHEET); now.setAttribute('aria-hidden', String(!on)); root.classList.toggle('is-ink-light', on); };
+        const setNow = (on, velocity = 0) => { rise.velocity = velocity; rise.to(on ? 1 : 0, SPRING_SHEET); now.setAttribute('aria-hidden', String(!on)); inkFor(layer); };
         now.innerHTML = `<div class="ios-now__bg"><img alt="" /></div><i class="ios-grab"></i><img class="ios-now__art" alt="" draggable="false" /><div class="ios-now__text"><b></b><small></small></div><div class="ios-now__bar" data-seek><i><u></u></i><span><small data-at></small><small data-left></small></span></div><div class="ios-now__keys"><button type="button" data-music="previous" aria-label="上一首">${symbol('previous', 30)}</button><button type="button" data-music="toggle" aria-label="播放或暂停"></button><button type="button" data-music="next" aria-label="下一首">${symbol('next', 30)}</button></div>`;
         const clock = () => { const s = player.state; $('u', now).style.transform = `scaleX(${s.position / s.track.length})`; $('[data-at]', now).textContent = timeText(s.position); $('[data-left]', now).textContent = `-${timeText(s.track.length - s.position)}`; };
         const sync = (s) => {
@@ -1055,11 +1179,12 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
         layer.cleanup.push(() => clearInterval(timer));
         el.addEventListener('click', (event) => { const t = event.target.closest('[data-track]'); if (t) player.play(Number(t.dataset.track)); if (event.target.closest('[data-expand]') && !event.target.closest('[data-music]')) setNow(true); });
         now.addEventListener('pointerdown', (event) => {
-          if (event.target.closest('button')) return;
+          if (event.target.closest('button') || inHomeZone(event)) return;
           const bar = event.target.closest('[data-seek]');
           if (bar) { const r = bar.getBoundingClientRect(); const seek = (x) => player.seek(clamp((x - r.left) / r.width) * player.state.track.length); seek(event.clientX); track(event, { slop: 1, move: (dx, dy, e) => seek(e.clientX) }); return; }
           track(event, { begin: (dx, dy) => dy > Math.abs(dx), move: (dx, dy) => rise.direct(1 - clamp(dy / H)), end: ({ dy, vy, moved }) => { if (moved) setNow(!(dy > H * 0.25 || vy > 500), -vy / H); } });
         });
+        layer.back = () => { const open = Boolean(rise.target); if (open) setNow(false); return open; };
         rise.snap(0);
         now.style.visibility = 'hidden';
         now.style.transform = 'translate3d(0,101%,0)';
@@ -1071,6 +1196,9 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   root.addEventListener('pointerdown', (event) => {
     if (event.button || $('[data-menu-layer]').firstChild) return;
     const { x, y } = local(event);
+    touched = performance.now();
+    const next = state.mode === 'home' && !coverSpring.target && event.target.closest('[data-launch]')?.dataset.launch;
+    if (next && APPS[next] && !running.has(next) && !ready.has(next)) setTimeout(() => { if (!running.has(next) && !ready.has(next)) ready.set(next, build(next)); }, 0);
     if (islandOpen && !event.target.closest('[data-island]')) { islandOpen = false; renderIsland(); }
     if (event.target.closest('[data-island]')) return;
     if (ccSpring.target || ccSpring.value > 0.1) {
@@ -1080,11 +1208,11 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     }
     if (y < 44) { event.preventDefault(); if (x > W * 0.6) ccGesture(event); else if (!coverSpring.target) coverGesture(event, true); return; }
     if (coverSpring.target) { coverGesture(event, false); return; }
-    if (y > H - 26) { event.preventDefault(); homeGesture(event); return; }
+    if (inHomeZone(event)) { event.preventDefault(); homeGesture(event); return; }
     if (state.mode === 'switcher') { event.preventDefault(); deckGesture(event); return; }
     if (spotSpring.target) { if (event.target === spot || event.target.closest('[data-spot-list]') === event.target) track(event, { end: ({ dy, moved }) => { if (!moved || dy < -40) closeSpot(); } }); return; }
     if (state.mode === 'home') { homeScreenGesture(event); return; }
-    if (state.mode === 'app' && x < 24) state.app?.nav?.edge(event);
+    if (state.mode === 'app' && x < EDGE_ZONE) state.app?.nav?.edge(event);
   });
   root.addEventListener('click', (event) => {
     const music = event.target.closest('[data-music]')?.dataset.music;
@@ -1102,6 +1230,7 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
     if (event.target.closest('[data-torch]')) { toggles.torch = !toggles.torch; $('[data-torch]').classList.toggle('is-on', toggles.torch); return; }
     if (event.target.closest('[data-lock-camera]')) { setCover(false); open('camera', { x: W - 58, y: H - 76, w: 52, el: null }); return; }
     if (event.target.closest('[data-cc-exit]')) { leave(); return; }
+    if (event.target.closest('[data-cc-full]')) { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => toast('这台设备不支持全屏')); setCC(0); return; }
     if (event.target.closest('[data-cc-dark]')) { appearance(root.dataset.appearance === 'dark' ? 'light' : 'dark'); return; }
     const app = event.target.closest('[data-cc-app]')?.dataset.ccApp;
     if (app) { setCC(0); if (coverSpring.target) setCover(false); open(app); return; }
@@ -1111,17 +1240,20 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   root.addEventListener('contextmenu', (event) => event.preventDefault());
   root.addEventListener('dragstart', (event) => event.preventDefault());
   document.addEventListener('keydown', (event) => { if (event.key !== 'Escape') return; if (ccSpring.target) setCC(0); else if (spotSpring.target) closeSpot(); else if (state.mode !== 'home') goHome(); }, { signal });
+  let resized = 0;
   window.addEventListener('resize', () => {
     /* The on-screen keyboard also fires this; keep layers glued to the screen. */
     W = root.clientWidth;
     H = root.clientHeight;
     running.forEach((layer) => { if (layer === state.app && state.mode === 'app') { layer.x.snap(W / 2); layer.y.snap(H / 2); layer.w.snap(W); layer.h.snap(H); } });
     renderHome();
+    clearTimeout(resized);
+    resized = setTimeout(paintGlass, 180);
   }, { signal });
 
   let minute = -1;
   const tick = () => {
-    if (!root.isConnected) { life.abort(); clearInterval(timer); running.forEach((l) => l.cleanup.forEach((fn) => fn())); player.stop(); setReducedMotion(false); return; }
+    if (!root.isConnected) { life.abort(); clearInterval(timer); [...running.values(), ...ready.values()].forEach((l) => l.cleanup.forEach((fn) => fn())); baker?.destroy(); player.stop(); setReducedMotion(false); return; }
     if (islandOpen) { const s = player.state; const bar = $('.ios-island__time u'); if (bar) { bar.style.transform = `scaleX(${s.position / s.track.length})`; $('[data-at]', island).textContent = timeText(s.position); } }
     const now = new Date();
     if (now.getMinutes() === minute) return;
@@ -1135,5 +1267,9 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   ccSpring.snap(0);
   spotSpring.snap(0);
   coverSpring.snap(1);
+  buildCC();
+  paintSpot();
+  paintGlass();
+  setTimeout(() => warm(['messages', 'photos', 'settings', 'music', 'safari', 'notes', 'clock', 'weather', 'calendar', 'files']), 500);
   root.classList.add('is-ready');
 }

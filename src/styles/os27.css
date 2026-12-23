@@ -87,6 +87,29 @@ body[data-page='macos27'] #main {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   pointer-events: none;
 }
+/* Glass on the wallpaper: a rendered pane instead of a live filter. */
+.os-bake {
+  position: relative;
+  isolation: isolate;
+  background: rgb(var(--os-glass-rgb) / 0.42);
+  box-shadow: 0 12px 34px rgb(8 14 30 / 0.2), 0 1px 5px rgb(8 14 30 / 0.12);
+}
+.os-bake.is-baked {
+  background: none;
+}
+.os-bake > canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.is-opaque .os-bake {
+  background: rgb(var(--os-glass-rgb));
+}
+.is-opaque .os-bake > canvas {
+  display: none;
+}
 .is-opaque .os-glass {
   background: rgb(var(--os-glass-rgb));
   -webkit-backdrop-filter: none;

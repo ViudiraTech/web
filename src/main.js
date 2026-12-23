@@ -179,6 +179,8 @@ function updateMetadata() {
   document.title = title;
   const meta = document.querySelector('meta[name="description"]');
   if (meta) meta.setAttribute('content', description);
+  // The full-screen simulators need to know how much the phone keeps for itself.
+  document.querySelector('meta[name="viewport"]')?.setAttribute('content', `width=device-width, initial-scale=1.0${page === 'macos27' ? ', viewport-fit=cover' : ''}`);
   document.body.dataset.page = page;
 }
 
