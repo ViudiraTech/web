@@ -284,12 +284,45 @@ html[data-theme='light'] {
   color: var(--text-primary);
 }
 
-/* No WebGL: the copy stands on a quiet gradient. */
+/* No WebGL: stills for the two bodies, a quiet gradient for the rest. */
+.stage__still {
+  position: absolute;
+  aspect-ratio: 1;
+  object-fit: contain;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+}
+.stage__still--uinxed-kernel {
+  top: 4%;
+  left: 4%;
+  width: min(46vw, 78svh);
+}
+.stage__still--spaceos-9 {
+  top: 8%;
+  right: 2%;
+  width: min(38vw, 64svh);
+}
+@media (max-width: 760px) {
+  .stage__still--uinxed-kernel {
+    top: 14%;
+    left: -24%;
+    width: 88vw;
+  }
+  .stage__still--spaceos-9 {
+    top: 5%;
+    right: -4%;
+    width: 60vw;
+  }
+}
 .stage.is-flat .stage__art {
   display: none;
 }
 .stage.is-flat .stage__pin {
   background: radial-gradient(70% 60% at 76% 46%, #16243a 0%, #060a12 48%, #000 78%);
+}
+.stage--duo.is-flat .stage__pin {
+  background: #000;
 }
 .stage--field.is-flat .stage__pin {
   background: var(--surface);

@@ -23,13 +23,14 @@ export function wirePause(button, driver) {
   sync();
 }
 
-export function startHero(canvas, heroEl, pauseButton, mode, { onReady, still } = {}) {
+export function startHero(canvas, heroEl, pauseButton, mode, { onReady, onFlat, still } = {}) {
   let driver = null;
   let dead = false;
   const fallback = () => {
     if (dead) return;
     if (pauseButton) pauseButton.hidden = true;
     heroEl.classList.add('is-flat');
+    onFlat?.();
     if (!still) return;
     const img = new Image();
     img.className = canvas.className;

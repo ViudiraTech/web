@@ -29,7 +29,7 @@ export const VOICES = {
   },
 };
 
-export const DEFAULT_LAUNCH = Object.freeze({ stage: 'strata', voice: 'origin' });
+export const DEFAULT_LAUNCH = Object.freeze({ stage: 'duo', voice: 'release' });
 
 let current = { ...DEFAULT_LAUNCH };
 
