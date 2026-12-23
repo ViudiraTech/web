@@ -237,7 +237,7 @@ async function remountShell() {
     node.dataset.revealBound = '1';
     node.classList.add('is-visible');
   });
-  window.scrollTo({ top: scrollY, left: 0, behavior: 'auto' });
+  window.scrollTo({ top: scrollY, left: 0, behavior: 'instant' });
   await activateShell();
 }
 
@@ -580,6 +580,8 @@ async function navigateSpa(next, {
     destroyLiquidGlassWithin(main);
     page = next;
     main.innerHTML = pageBody();
+    // Inside the transition, so the new view is never captured half way down.
+    if (scrollToTop) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     // Route transitions already provide the entrance motion. Mark reveal nodes
     // visible before the new-view snapshot so we do not crossfade into an
     // intentionally invisible IntersectionObserver state.
@@ -608,7 +610,6 @@ async function navigateSpa(next, {
   if (serial !== routeSerial) return;
   await hydrateCurrentView(serial);
   ensureDataForPage(page);
-  if (scrollToTop && !['glass-test', 'macos27'].includes(page)) requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
 }
 
 function ensureRepos() {
