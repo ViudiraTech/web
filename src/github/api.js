@@ -51,11 +51,27 @@ export async function fetchLanguages(fullName) {
   });
 }
 
+/** { text, path }. text is empty when the repository has no README; throws when nothing could be reached. */
 export async function fetchReadme(fullName) {
-  return request(`/repos/${fullName}/readme`, {
-    cacheKey: `readme.${fullName}`,
-    ttl: 30 * 60_000,
-  });
+  const cacheKey = `readme.${fullName}`;
+  try {
+    const { data } = await request(`/repos/${fullName}/readme`, { cacheKey, ttl: 30 * 60_000 });
+    return { text: data.text ?? decodeBase64Utf8(data.content || ''), path: data.path || 'README.md' };
+  } catch (error) {
+    if (/ 404$/.test(error.message)) return { text: '', path: '' };
+    // The API allows 60 requests an hour per address, which phones on a mobile
+    // network share. The file itself is not counted.
+    for (const url of [`https://raw.githubusercontent.com/${fullName}/HEAD/README.md`, `https://cdn.jsdelivr.net/gh/${fullName}/README.md`]) {
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout?.(8000) });
+        if (!response.ok) continue;
+        const file = { text: await response.text(), path: 'README.md' };
+        writeCache(cacheKey, file);
+        return file;
+      } catch { /* try the next one */ }
+    }
+    throw error;
+  }
 }
 
 export function decodeBase64Utf8(value = '') {

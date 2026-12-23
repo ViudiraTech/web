@@ -23,6 +23,7 @@ ViudiraTech 官方开源社区网站。Vite + Vanilla JavaScript + GitHub API + 
 
 在设置页连续点按标题「透明与模糊」三次。桌面打开 macOS 27 模拟器，手机打开 iOS 27 模拟器。
 
+- 模拟器里的 Safari 打开的是本站，所以可以在 iPhone 里再开一台 iPhone。`src/os27/dream.js` 数出当前层数：第 2 层提醒，第 3 层时钟倒走，第 4 层花屏，第 5 层蓝屏并不再启动，避免无限嵌套占满内存。每层内嵌页的地址必须不同，否则浏览器会拒绝载入。花屏图案每秒变化少于 3 次，开启“减弱动态效果”时为静止画面。
 - 图标与符号在 `src/os27/icons.js` 中手绘，音乐由 `src/os27/player.js` 用 WebAudio 现场合成。
 - 壁纸与照片由 `scripts/render-wallpapers.mjs` 渲染，输出到 `public/assets/os27/`。
 - 两个系统共用一种玻璃，参数写在 `src/styles/os27.css`（`--os-bezel` 边缘宽度、`--os-bend` 弯折距离、`--os-glass-blur` 模糊、`--os-prism` 色散）：
@@ -143,6 +144,7 @@ Vite 已改为 single-entry SPA build。Hash routing 不需要 GitHub Pages 提�
 
 - Drawer 外壳是一块独立的玻璃底板（`.project-drawer__glass`）：桌面端弯折边缘处的页面，手机端铺满屏幕、看不到边缘，只用 CSS 毛玻璃。
 - 内部长内容与滚动区域不参与光学滤镜，避免滚动时反复重绘大面积折射。
+- README 由 `src/github/readme.js` 渲染（marked 解析，DOMPurify 清理），打开详情时才载入。相对图片与链接按仓库地址改写；图片失败时改用 jsDelivr，再失败则显示说明文字。GitHub API 达到频率上限时直接读取文件本身。
 - Drawer 毛玻璃仍响应设置页的站点透明度与模糊度。
 - 关闭按钮继续复用共享 LiquidButton；快速点击会完成可见按压脉冲并等待回弹稳定后再关闭 Drawer。
 

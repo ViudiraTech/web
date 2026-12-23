@@ -6,6 +6,7 @@ import { SpringValue } from '../animation/catalog-motion.js';
 import { BENCHMARK } from '../data/benchmarks.js';
 import { escapeHtml } from '../utils/html.js';
 import { appIcon, appIconUrl, fileIconUrl, symbol } from '../os27/icons.js';
+import { DEEPEST, bottomScreen, deeperSite, dreamDate, dreamDepth, startDream } from '../os27/dream.js';
 import { animate, clamp, lerp, perFrame, reducedMotion, setReducedMotion, smooth } from '../os27/motion.js';
 import { player, timeText, tracks } from '../os27/player.js';
 import { calculate, createCalculator } from '../os27/calculator.js';
@@ -91,6 +92,8 @@ export function macos27Simulator() {
 export function bindMacos27Simulator(root = document.querySelector('[data-macos27-sim]')) {
   if (!root || root.dataset.bound === '1') return;
   root.dataset.bound = '1';
+  const dream = dreamDepth();
+  if (dream >= DEEPEST) { bottomScreen(root); return; }
   bindSystemControls(root);
   bindSystemGlassDynamics(root, { platform: 'macos' });
 
@@ -935,14 +938,14 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
         const { el } = win;
         const view = $('[data-web-view]', el);
         const input = $('input', el);
-        const sites = [['ViudiraTech', '', 'V', '#111'], ['项目', '#/projects', '项', '#0a84ff'], ['Uinxed-Kernel', '#/projects/uinxed-kernel', 'U', '#c77a1c'], ['SpaceOS-9', '#/projects/spaceos-9', 'S', '#2f62e8'], ['社区', '#/community', '社', '#30b94e'], ['关于我们', '#/about', '关', '#8e5cf0']];
+        const sites = [['ViudiraTech', '', 'V', '#111'], ['项目', '#/projects', '项', '#0a84ff'], ['Uinxed-Kernel', '#/projects/uinxed-kernel', 'U', '#c77a1c'], ['SpaceOS-9', '#/projects/spaceos-9', 'S', '#2f62e8'], ['社区', '#/community', '社', '#30b94e'], ['关于我们', '#/about', '关', '#8e5cf0'], ...deeperSite(dream)];
         const start = () => {
           input.value = '';
           view.innerHTML = `<div class="mac-start"><h3>个人收藏</h3><div>${sites.map(([name, hash, mark, c]) => `<button type="button" data-site="${hash}"><i style="background:${c}">${mark}</i><span>${name}</span></button>`).join('')}</div><h3>隐私报告</h3><p>这台模拟的 Mac 没有连接互联网，只能打开 ViudiraTech 自己的页面。</p></div>`;
         };
         const go = (hash) => {
           input.value = `viudiratech/${hash.replace('#/', '')}`;
-          view.innerHTML = `<iframe title="ViudiraTech" src="${location.pathname}?embedded=1${hash || '#/'}"></iframe>`;
+          view.innerHTML = `<iframe title="ViudiraTech" src="${location.pathname}?embedded=${dream}${hash || '#/'}"></iframe>`;
         };
         view.addEventListener('click', (event) => { const b = event.target.closest('[data-site]'); if (b) go(b.dataset.site); });
         $('form', el).addEventListener('submit', (event) => {
@@ -1240,14 +1243,14 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
   let minute = -1;
   const tick = () => {
     if (!root.isConnected) { life.abort(); clearInterval(timer); player.stop(); setReducedMotion(false); return; }
-    const now = new Date();
+    const now = dreamDate(dream);
     if (now.getMinutes() === minute) return;
     minute = now.getMinutes();
     $('[data-clock]').textContent = `${dateText(now).replace('星期', '周')} ${clockText(now)}`;
     const sec = now.getSeconds();
     hands.h.style.transform = `rotate(${(now.getHours() % 12) * 30 + minute / 2}deg)`;
     hands.m.style.transform = `rotate(${minute * 6}deg)`;
-    hands.s.style.setProperty('--from', `${sec * 6}deg`);
+    if (dream < 3 || !hands.s.style.getPropertyValue('--from')) hands.s.style.setProperty('--from', `${sec * 6}deg`);
   };
   const timer = setInterval(tick, 1000);
   tick();
@@ -1255,6 +1258,8 @@ export function bindMacos27Simulator(root = document.querySelector('[data-macos2
   requestAnimationFrame(() => {
     root.classList.add('is-ready');
     open('finder');
+    startDream(root, { depth: dream, signal, browse: () => open('safari') });
+    if (dream > 1) return;
     setTimeout(() => { if (root.isConnected) banner('欢迎使用 macOS 27 模拟器', '把窗口拖到屏幕边缘试试平铺。F3 打开调度中心。', 'finder', () => open('messages')); }, 1500);
   });
 }

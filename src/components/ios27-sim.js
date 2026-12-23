@@ -5,6 +5,7 @@ import { SpringValue, queueCatalogRender } from '../animation/catalog-motion.js'
 import { escapeHtml } from '../utils/html.js';
 import { appIcon, appIconUrl, fileIconUrl, symbol } from '../os27/icons.js';
 import { bakePane, bakeText, createGlassBaker, fogUrl } from '../glass/baked-glass.js';
+import { DEEPEST, bottomScreen, deeperSite, dreamDate, dreamDepth, startDream } from '../os27/dream.js';
 import { animate, clamp, lerp, reducedMotion, setReducedMotion } from '../os27/motion.js';
 import { player, timeText, tracks } from '../os27/player.js';
 import { calculate, createCalculator } from '../os27/calculator.js';
@@ -96,6 +97,8 @@ export function ios27Simulator() {
 export function bindIos27Simulator(root = document.querySelector('[data-ios27-sim]')) {
   if (!root || root.dataset.bound === '1') return;
   root.dataset.bound = '1';
+  const dream = dreamDepth();
+  if (dream >= DEEPEST) { bottomScreen(root); return; }
   bindSystemControls(root);
   bindSystemGlassDynamics(root, { platform: 'ios' });
 
@@ -1155,9 +1158,10 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
       bind(layer, el) {
         const view = $('[data-web]', el);
         const input = $('input', el);
-        const sites = [['ViudiraTech', '', 'V', '#111'], ['项目', '#/projects', '项', '#0a84ff'], ['Uinxed', '#/projects/uinxed-kernel', 'U', '#c77a1c'], ['SpaceOS-9', '#/projects/spaceos-9', 'S', '#2f62e8'], ['社区', '#/community', '社', '#30b94e'], ['动态', '#/activity', '动', '#ff375f'], ['关于', '#/about', '关', '#8e5cf0']];
+        const sites = [['ViudiraTech', '', 'V', '#111'], ['项目', '#/projects', '项', '#0a84ff'], ['Uinxed', '#/projects/uinxed-kernel', 'U', '#c77a1c'], ['SpaceOS-9', '#/projects/spaceos-9', 'S', '#2f62e8'], ['社区', '#/community', '社', '#30b94e'], ['动态', '#/activity', '动', '#ff375f'], ['关于', '#/about', '关', '#8e5cf0'], ...deeperSite(dream)];
         const start = () => { input.value = ''; view.innerHTML = `<div class="ios-scroll"><h1>个人收藏</h1><div class="ios-favs">${sites.map(([name, hash, mark, c]) => `<button type="button" data-site="${hash}"><i style="background:${c}">${mark}</i><span>${name}</span></button>`).join('')}</div><p class="ios-foot">这台模拟的 iPhone 没有连接互联网，只能打开 ViudiraTech 自己的页面。</p></div>`; };
-        const go = (hash) => { input.value = `viudiratech/${hash.replace('#/', '')}`; view.innerHTML = `<iframe title="ViudiraTech" src="${location.pathname}?embedded=1${hash || '#/'}"></iframe>`; };
+        /* Browsers refuse a frame whose address repeats those above it, so each level has its own. */
+        const go = (hash) => { input.value = `viudiratech/${hash.replace('#/', '')}`; view.innerHTML = `<iframe title="ViudiraTech" src="${location.pathname}?embedded=${dream}${hash || '#/'}"></iframe>`; };
         el.addEventListener('click', (event) => { const b = event.target.closest('[data-site]'); if (b) go(b.dataset.site); if (event.target.closest('[data-web-home]')) start(); });
         $('form', el).addEventListener('submit', (event) => {
           event.preventDefault();
@@ -1276,13 +1280,13 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   const tick = () => {
     if (!root.isConnected) { life.abort(); clearInterval(timer); [...running.values(), ...ready.values()].forEach((l) => l.cleanup.forEach((fn) => fn())); baker?.destroy(); player.stop(); setReducedMotion(false); return; }
     if (islandOpen) { const s = player.state; const bar = $('.ios-island__time u'); if (bar) { bar.style.transform = `scaleX(${s.position / s.track.length})`; $('[data-at]', island).textContent = timeText(s.position); } }
-    const now = new Date();
+    const now = dreamDate(dream);
     if (now.getMinutes() === minute) return;
     minute = now.getMinutes();
     $('[data-time]').textContent = clockText(now);
     $('[data-lock-time]').textContent = clockText(now);
     $('[data-lock-date]').textContent = dateText(now);
-    if (root.classList.contains('is-ready')) bakeClock();
+    if (root.classList.contains('is-ready') && (dream < 3 || coverSpring.value > 0.01)) bakeClock();
   };
   const timer = setInterval(tick, 1000);
   tick();
@@ -1294,4 +1298,5 @@ export function bindIos27Simulator(root = document.querySelector('[data-ios27-si
   paintGlass();
   setTimeout(() => warm(['messages', 'photos', 'settings', 'music', 'safari', 'notes', 'clock', 'weather', 'calendar', 'files']), 500);
   root.classList.add('is-ready');
+  startDream(root, { depth: dream, signal, home: () => { if (coverSpring.target) return; if (state.mode !== 'home') goHome(); }, browse: () => { setCC(0); closeSpot(); setCover(false); open('safari'); } });
 }

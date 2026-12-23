@@ -33,7 +33,7 @@ import { ios27Simulator, bindIos27Simulator, prefersIos27Simulator } from './com
 import { prepareReadabilityGlass } from './glass/readability-glass.js';
 import { getSiteGlassPreferences, isSiteLiquidEnabled, setSiteGlassPreferences } from './glass/site-preferences.js';
 import { bindLiquidButtons, destroyLiquidButtonsWithin } from './components/liquid-button.js';
-import { fetchRepositories, fetchOrgActivity, fetchLanguages, fetchReadme, decodeBase64Utf8 } from './github/api.js';
+import { fetchRepositories, fetchOrgActivity, fetchLanguages, fetchReadme } from './github/api.js';
 import { curatedRepositories, CATEGORIES, normalizeRepository, sortRepositories } from './github/repositories.js';
 import { initReveal } from './animation/reveal.js';
 import {
@@ -427,6 +427,7 @@ async function openDrawer(fullName) {
   bindLiquidButtons(drawer);
   destroyLiquidButtonsWithin(content);
   content.innerHTML = renderDrawer(repo, { loading: true });
+  content.scrollTop = 0;
   await hydrateLiquidGlass(content);
   bindLiquidButtons(content);
   drawer.classList.add('is-open');
@@ -441,17 +442,24 @@ async function openDrawer(fullName) {
   watchDrawerTransform(drawer);
   drawer.querySelector('[data-drawer-close]')?.focus();
 
-  const [readmeResult, languagesResult] = await Promise.allSettled([fetchReadme(fullName), fetchLanguages(fullName)]);
+  const [readmeResult, languagesResult, reader] = await Promise.allSettled([fetchReadme(fullName), fetchLanguages(fullName), import('./github/readme.js')]);
   if (drawerRepo?.fullName !== fullName) return;
+  const languages = languagesResult.status === 'fulfilled' ? languagesResult.value.data || {} : {};
   let readme = '';
-  let languages = {};
-  if (readmeResult.status === 'fulfilled') {
-    try { readme = decodeBase64Utf8(readmeResult.value.data.content || ''); } catch { readme = ''; }
+  let readmeFailed = readmeResult.status !== 'fulfilled' || reader.status !== 'fulfilled';
+  if (!readmeFailed && readmeResult.value.text.trim()) {
+    const { text, path } = readmeResult.value;
+    try {
+      readme = reader.value.renderReadme(text, { fullName, path, branch: repo.defaultBranch, dark: document.documentElement.dataset.theme === 'dark' });
+    } catch { readmeFailed = true; }
   }
-  if (languagesResult.status === 'fulfilled') languages = languagesResult.value.data || {};
+  const { scrollTop } = content;
   destroyLiquidButtonsWithin(content);
   destroyLiquidGlassWithin(content);
-  content.innerHTML = renderDrawer(repo, { readme, languages, loading: false });
+  content.innerHTML = renderDrawer(repo, { readme, readmeFailed, languages, loading: false });
+  content.scrollTop = scrollTop;
+  const article = content.querySelector('[data-readme]');
+  if (article) reader.value.watchReadme(article);
   await hydrateLiquidGlass(content);
   bindLiquidButtons(content);
 }

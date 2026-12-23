@@ -142,3 +142,202 @@ os-print {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* A phone inside a phone (src/os27/dream.js) */
+.os-glitch {
+  position: absolute;
+  inset: 0;
+  z-index: 96;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.os-dream {
+  position: absolute !important;
+  top: 58px;
+  right: 12px;
+  left: 12px;
+  z-index: 97;
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 4px 12px;
+  align-items: center;
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 14px;
+  border-radius: 26px;
+  --os-glass-rgb: 22 24 30;
+  --os-glass-a: 0.6;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.38;
+}
+.macos27-sim .os-dream {
+  top: 40px;
+  left: auto;
+  width: 340px;
+  border-radius: 20px;
+  font-size: 13px;
+}
+.os-dream .os-icon {
+  width: 40px;
+  height: 40px;
+}
+.os-dream :is(b, p) {
+  display: block;
+  margin: 0;
+  color: inherit;
+}
+.os-dream b {
+  font-weight: 600;
+}
+.os-dream p {
+  opacity: 0.8;
+}
+.os-dream footer {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.os-dream footer button {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  text-align: center;
+  min-height: 40px;
+  border: 0;
+  border-radius: 20px;
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+.os-dream footer button:active {
+  background: rgb(255 255 255 / 0.32);
+}
+[data-dream='4'] :is(.ios-wall, .mac-wall) img {
+  rotate: 180deg;
+  filter: hue-rotate(150deg) saturate(1.3);
+}
+[data-dream]:is([data-dream='3'], [data-dream='4']) .mac-dial [data-hand='s'] {
+  animation-direction: reverse;
+}
+.os-awake {
+  position: absolute;
+  inset: 0;
+  z-index: 98;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: #050608;
+  color: #fff;
+  text-align: center;
+}
+.os-awake__top {
+  animation: os-top-sway 2.6s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+}
+.os-top {
+  display: block;
+  animation: os-top-spin 0.26s linear infinite;
+}
+.os-awake b {
+  margin-top: 34px;
+  font-size: 28px;
+  font-weight: 600;
+}
+.os-awake p {
+  max-width: 18em;
+  margin: 10px 0 0;
+  color: rgb(255 255 255 / 0.68);
+  font-size: 16px;
+}
+.os-awake small {
+  margin-top: 40px;
+  color: rgb(255 255 255 / 0.4);
+  font-size: 13px;
+}
+@keyframes os-top-spin {
+  0%, 100% { transform: scaleX(1); }
+  50% { transform: scaleX(0.93); }
+}
+@keyframes os-top-sway {
+  from { transform: rotate(-5deg); }
+  to { transform: rotate(6deg); }
+}
+.os-blue {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: clamp(36px, 9%, 90px) clamp(26px, 8%, 90px) 150px;
+  background: #0a5fb8;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.55;
+  touch-action: pan-y;
+}
+.is-bottom {
+  container-type: size;
+}
+.os-blue > strong {
+  display: block;
+  font-size: 88px;
+  font-weight: 300;
+  line-height: 1;
+}
+.os-blue h1 {
+  max-width: 20em;
+  margin: 26px 0 12px;
+  color: inherit;
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+.os-blue p {
+  max-width: 34em;
+  margin: 0 0 12px;
+  color: inherit;
+}
+.os-blue pre {
+  margin: 26px 0 0;
+  font: 12px/1.7 ui-monospace, Menlo, Consolas, 'Noto Sans SC Variable', monospace;
+  white-space: pre-wrap;
+}
+.os-blue button {
+  min-height: 48px;
+  padding: 0 34px;
+  border: 0;
+  border-radius: 24px;
+  background: #fff;
+  color: #0a4f9c;
+  font: 600 16px/1 inherit;
+  font-family: inherit;
+}
+/* Under a pile of address bars the way out still has to be in reach. */
+@container (max-height: 600px) {
+  .os-blue {
+    padding-top: 20px;
+    font-size: 15px;
+  }
+  .os-blue > strong {
+    font-size: 44px;
+  }
+  .os-blue h1 {
+    margin: 10px 0 8px;
+    font-size: 19px;
+  }
+  .os-blue h1 + p {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-awake__top,
+  .os-top {
+    animation: none;
+  }
+}

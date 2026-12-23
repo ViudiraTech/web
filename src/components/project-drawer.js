@@ -34,25 +34,11 @@ export function drawerShell() {
     </aside>`;
 }
 
-function stripMarkdown(markdown = '') {
-  return markdown
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/[>*_~|-]{2,}/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-}
-
-function readmeExcerpt(text) {
-  const clean = stripMarkdown(text);
-  if (!clean) return '这份 README 没有可以显示的文本摘要。';
-  const excerpt = clean.length > 1200 ? `${clean.slice(0, 1200).trim()}…` : clean;
-  return escapeHtml(excerpt);
+function readmeView(repo, { loading, readme, readmeFailed }) {
+  if (loading) return '<p class="muted">正在读取 README…</p>';
+  if (readmeFailed) return `<p class="muted">暂时读不到这份 README。可以<a href="${escapeHtml(repo.url)}#readme" target="_blank" rel="noreferrer">在 GitHub 上阅读</a>。</p>`;
+  if (!readme) return '<p class="muted">这个仓库还没有 README。</p>';
+  return `<div class="readme" data-readme>${readme}</div>`;
 }
 
 function languageView(languages = {}) {
@@ -65,7 +51,8 @@ function languageView(languages = {}) {
   }).join('')}</div>`;
 }
 
-export function renderDrawer(repo, { readme = '', languages = {}, loading = false } = {}) {
+/** `readme` is finished, sanitised HTML from ../github/readme.js. */
+export function renderDrawer(repo, { readme = '', readmeFailed = false, languages = {}, loading = false } = {}) {
   const curated = FEATURED_PROJECTS.find((project) => project.name === repo.name);
   return `
     <section class="drawer-summary drawer-summary--plain">
@@ -78,11 +65,11 @@ export function renderDrawer(repo, { readme = '', languages = {}, loading = fals
         </div>
       </div>
     </section>
-    <section class="drawer-section drawer-section-card"><h4>主题</h4><div class="chip-row">${repo.topics.length ? repo.topics.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join('') : '<span class="muted">未设置主题</span>'}</div></section>
-    <section class="drawer-section drawer-section-card"><h4>语言构成</h4>${loading ? '<p class="muted">正在读取语言统计…</p>' : languageView(languages)}</section>
-    <section class="drawer-section drawer-section-card"><h4>README 摘要</h4><div class="readme-summary">${loading ? '正在读取 README…' : readmeExcerpt(readme)}</div></section>
     <div class="button-row drawer-actions">
       ${siteAction({ label: `${icons.github(17)} 查看 GitHub`, href: repo.url, variant: 'primary', external: true, sampleMode: 'dynamic' })}
       ${repo.homepage ? siteAction({ label: `${icons.external(16)} 项目主页`, href: repo.homepage, external: true, sampleMode: 'dynamic' }) : ''}
-    </div>`;
+    </div>
+    <section class="drawer-section drawer-section-card"><h4>主题</h4><div class="chip-row">${repo.topics.length ? repo.topics.map((x) => `<span class="chip">${escapeHtml(x)}</span>`).join('') : '<span class="muted">未设置主题</span>'}</div></section>
+    <section class="drawer-section drawer-section-card"><h4>语言构成</h4>${loading ? '<p class="muted">正在读取语言统计…</p>' : languageView(languages)}</section>
+    <section class="drawer-section drawer-section-card drawer-readme"><h4>README</h4>${readmeView(repo, { loading, readme, readmeFailed })}</section>`;
 }
