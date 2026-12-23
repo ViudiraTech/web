@@ -7,7 +7,6 @@ function story(repos, state) {
   return `<section class="section section--tight">
     <div class="container story">
       <div class="story__copy reveal">
-        <p>${ORG.summary}</p>
         <p>我们从小的实验开始：DLL 模组加载器 ModLoader，以及一套基于 GPT-2 的模型训练工具。随后，工作逐渐深入到系统的底层。x86-64 内核 Uinxed-Kernel 实现了与 Linux 兼容的系统调用接口，已经可以启动 Alpine Linux 用户态。以 Rust 重新实现的 SpaceOS-9 正在扩展到 AArch64 与 RISC-V。系统编程语言 Uinx 面向内核、驱动与嵌入式软件，并自带裸机内核工程生成器。</p>
         <p>我们相信，理解系统最好的方式，是亲手实现它。这些项目大多仍处于实验阶段，README 会写明哪些部分仍在验证。我们邀请你阅读代码、提出问题，并参与修改。</p>
         <blockquote class="motto">“${ORG.motto}”</blockquote>

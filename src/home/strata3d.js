@@ -511,12 +511,13 @@ export function strataWebGL(canvas, hostEl) {
   let W = 1;
   let H = 1;
   let narrow = false;
+  let quality = 1;
   const layout = () => {
     const rect = canvas.getBoundingClientRect();
     W = Math.max(1, Math.round(rect.width));
     H = Math.max(1, Math.round(rect.height));
     narrow = W / H < 0.95;
-    const dpr = Math.min(window.devicePixelRatio || 1, W > 1700 ? 1.25 : 1.6);
+    const dpr = Math.max(0.75, Math.min(window.devicePixelRatio || 1, W > 1700 ? 1.25 : 1.6) * quality);
     renderer.setPixelRatio(dpr);
     renderer.setSize(W, H, false);
     composer.setPixelRatio(dpr);
@@ -574,11 +575,19 @@ export function strataWebGL(canvas, hostEl) {
     place();
     composer.render(dt);
   };
+  let slow = 0;
   const loop = (now) => {
-    const dt = last ? Math.min(1 / 20, (now - last) / 1000) : 1 / 60;
-    last = now;
-    step(dt);
     raf = requestAnimationFrame(loop);
+    const gap = last ? now - last : 1000 / 60;
+    last = now;
+    step(Math.min(1 / 20, gap / 1000));
+    // Lower the resolution when the device cannot keep up.
+    slow = gap > 25 && gap < 250 ? slow + 1 : Math.max(0, slow - 0.5);
+    if (slow > 16 && quality > 0.5) {
+      quality -= 0.17;
+      slow = 0;
+      layout();
+    }
   };
   const sync = () => {
     const run = visible && !paused && !document.hidden && !reduce;

@@ -13,18 +13,18 @@ import { joinSection } from './components/join.js';
 import { footer } from './components/footer.js';
 import {
   availabilityList,
+  benchmarkNotes,
   homeAvailability,
   homeEvaluation,
   homeKernels,
-  homeLayers,
   homeLede,
   homeLimits,
   homeNext,
-  homeNotes,
 } from './components/home-sections.js';
 import { homeActivity } from './components/home-activity.js';
 import { pageIntro } from './components/page-intro.js';
 import { aboutCopy } from './components/about-copy.js';
+import { kernelsPage } from './components/kernels-page.js';
 import { glassTest } from './components/glass-test.js';
 import { glassControlsLab, bindGlassControls } from './components/glass-controls.js';
 import { settingsPage, bindSettingsPage } from './components/settings.js';
@@ -73,7 +73,7 @@ function mountRoute(main) {
   if (!main) return;
   const stops = [mountFields(main), mountUnderlay(main)];
   if (KERNEL_PAGES[page]) stops.push(mountKernel(main, page));
-  else if (page === 'home') stops.push(mountStage(main));
+  else stops.push(mountStage(main));
   routeCleanup = () => stops.forEach((stop) => stop?.());
 }
 
@@ -120,6 +120,7 @@ let routeSerial = 0;
 const routeMeta = {
   home: ['ViudiraTech — 从第一条指令开始', 'ViudiraTech 从零编写固件、操作系统内核、编程语言与开发工具。由学生发起，源码全部公开。'],
   projects: ['项目 — ViudiraTech', '从固件到终端里的 AI 助手，浏览 ViudiraTech 的全部公开项目。'],
+  kernels: ['两款内核 — ViudiraTech', '隆重介绍 Uinxed-Kernel 与 SpaceOS-9：两款从零编写的操作系统内核，并排比较它们的定位、架构与 StrictABI 结果。'],
   'uinxed-kernel': ['Uinxed-Kernel — ViudiraTech', 'Uinxed-Kernel：ViudiraTech 社区驱动的 C 语言 x86-64 宏内核，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
   'spaceos-9': ['SpaceOS-9 — ViudiraTech', 'SpaceOS-9（SpaceKernel）：ViudiraTech 的多架构研究平台，用 Rust 编写，附 Kernel Analysis (KA) StrictABI 真实评测数据。'],
   'glass-ui': ['Liquid UI Lab — ViudiraTech', 'ViudiraTech Liquid UI Lab：Backdrop Catalog 风格 Liquid Glass 控件实验室。'],
@@ -147,18 +148,15 @@ const pageIntros = {
     copy: '来自组织公开仓库的最新提交、发布、Issue 与 Pull Request。',
     seed: 8.2,
   },
-  about: {
-    title: '理解计算机的每一层',
-    seed: 14.6,
-  },
 };
 
 function pageBody() {
-  if (page === 'home') return `${hero()}${homeLede()}${homeLayers()}${homeKernels()}${homeEvaluation()}${homeLimits()}${homeAvailability(repositories)}${homeNext()}<div data-home-live="activity">${homeActivity(activity, activityState)}</div>${joinSection()}${homeNotes()}`;
+  if (page === 'home') return `${hero()}${homeLede()}${homeKernels()}${homeEvaluation()}${homeLimits()}${homeAvailability(repositories)}${homeNext()}<div data-home-live="activity">${homeActivity(activity, activityState)}</div>${joinSection()}${benchmarkNotes()}`;
   if (page === 'projects') return `${pageIntro(pageIntros.projects)}${projectExplorer(repositories, { state: repoState === 'error' ? 'error' : repoState === 'loading' ? 'loading' : 'ready', active: activeFilter })}`;
   if (page === 'community') return `${pageIntro(pageIntros.community)}${community()}${joinSection()}`;
   if (page === 'activity') return `${pageIntro(pageIntros.activity)}${activitySection(activity, activityState)}`;
-  if (page === 'about') return `${pageIntro(pageIntros.about)}${aboutCopy(repositories, repoState)}${joinSection()}`;
+  if (page === 'about') return `${hero('about')}${aboutCopy(repositories, repoState)}${joinSection()}`;
+  if (page === 'kernels') return `${hero('kernels')}${kernelsPage()}`;
   if (KERNEL_PAGES[page]) return kernelPage(page);
   if (page === 'glass-ui') return glassControlsLab();
   if (page === 'settings') return settingsPage();
@@ -355,19 +353,15 @@ function bindGlobalInteractions() {
       remountShell();
     }, 60);
   });
-  window.addEventListener('launch:options', () => {
-    if (page !== 'home') return;
-    renderCurrentViewWithoutTransition();
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  });
-  // Footnote markers scroll within the page; a plain #note-1 would be read as
-  // a route by the hash router.
+  // Footnotes and in-page jumps scroll by hand; a plain #note-1 would be read
+  // as a route by the hash router.
   document.addEventListener('click', (event) => {
-    const ref = event.target.closest('[data-note]');
+    const ref = event.target.closest('[data-note], [data-jump]');
     if (!ref) return;
     event.preventDefault();
-    const target = document.querySelector(`#note-${ref.dataset.note}`);
-    target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const { note, jump } = ref.dataset;
+    const target = document.querySelector(note ? `#note-${note}` : `#${jump}`);
+    target?.scrollIntoView({ block: note ? 'center' : 'start', behavior: 'smooth' });
     target?.focus({ preventScroll: true });
   });
   window.addEventListener('siteglass:change', (event) => {
@@ -661,7 +655,6 @@ function ensureDataForPage(target = page) {
 
 async function boot() {
   initTheme();
-  if (import.meta.env.DEV || import.meta.env.VITE_REVIEW === '1') (await import('./home/review.js')).installReview();
   if (!location.hash) history.replaceState({ page }, '', routeHref(page));
   mountedLiquid = getSiteGlassPreferences().liquid;
   mountShell();

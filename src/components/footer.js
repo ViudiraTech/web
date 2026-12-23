@@ -3,7 +3,7 @@ import { ORG } from '../data/organization.js';
 
 const columns = [
   ['社区', [['projects', '项目'], ['about', '关于我们'], ['community', '参与方式'], ['activity', '动态']]],
-  ['研究', [['uinxed-kernel', 'Uinxed-Kernel'], ['spaceos-9', 'SpaceOS-9']]],
+  ['研究', [['kernels', '两款内核'], ['uinxed-kernel', 'Uinxed-Kernel'], ['spaceos-9', 'SpaceOS-9']]],
   ['实验室', [['glass-ui', 'Liquid UI Lab'], ['glass-test', '折射测试'], ['settings', '玻璃设置']]],
 ];
 

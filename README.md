@@ -5,19 +5,19 @@ ViudiraTech 官方开源社区网站。Vite + Vanilla JavaScript + GitHub API + 
 ## 设计与内容
 
 - 首页是一篇发布文章：一段全屏开场，随后是正文、评测图与脚注。黑白为主，琥珀代表 Uinxed-Kernel，冰蓝代表 SpaceOS-9。字体为自托管的 Inter 与 Noto Sans SC。
-- 样式：设计 token 在 `src/styles/tokens.css` 与 `editorial.css`，首页在 `launch.css`，液态玻璃的配色在 `glass.css`。
+- 样式：设计 token 在 `src/styles/tokens.css` 与 `editorial.css`，首页在 `launch.css`，液态玻璃的配色在 `glass.css`，边缘与厚度在 `material.css`。
 - 文案集中在 `src/data/organization.js`，评测数字在 `src/data/benchmarks.js` 与 `public/data/strictabi/`。Stars、语言、更新时间等实时数据仍来自 GitHub API；接口不可用时，项目页显示站内的项目介绍，不显示任何实时数字。
-- 页面：首页、项目、两款内核的介绍与评测、关于我们、社区、动态。Liquid UI Lab、折射测试与玻璃设置在页脚「实验室」。
+- 页面：首页、项目、两款内核（并排比较，以及各自的介绍与评测）、关于我们、社区、动态。Liquid UI Lab、折射测试与玻璃设置在页脚「实验室」。
 
-## 首页开场
+## 开场
 
-开场由「画面」与「标题」组成，默认组合是 `src/home/options.js` 中的 `DEFAULT_LAUNCH`。
+三个页面以全屏画面开场，标题、按钮与步骤写在 `src/home/openings.js`，由 `src/components/hero.js` 输出，`src/home/stage.js` 驱动。
 
-- `strata` 系统栈：四层结构随滚动逐层展开（`src/home/strata3d.js`）。
-- `duo` 双星：两款内核的星体与连接它们的星链（`src/strictabi/worlds.js`，与内核页共用）。
-- `field` 光场：跟随明暗主题的光（`src/home/field.js`）。
+- 首页 `strata` 系统栈：四层结构随滚动逐层展开（`src/home/strata3d.js`）。
+- 两款内核 `duo` 双星：两颗星体与连接它们的星链（`src/strictabi/worlds.js`，与内核详情页共用）。
+- 关于我们 `field` 光场：跟随明暗主题的光（`src/home/field.js`）。
 
-以 `VITE_REVIEW=1` 构建时，页面底部会出现切换条，也可以用 `?stage=duo&voice=release` 指定。没有 WebGL 时显示 `public/assets/worlds/` 中的静态图；系统要求减少动态效果时，画面保持静止。
+设备跟不上时，画面会自动降低分辨率。没有 WebGL 时显示 `public/assets/worlds/` 中的静态图；系统要求减少动态效果时，画面保持静止。
 
 ## 彩蛋
 
@@ -25,12 +25,15 @@ ViudiraTech 官方开源社区网站。Vite + Vanilla JavaScript + GitHub API + 
 
 - 图标与符号在 `src/os27/icons.js` 中手绘，音乐由 `src/os27/player.js` 用 WebAudio 现场合成。
 - 壁纸与照片由 `scripts/render-wallpapers.mjs` 渲染，输出到 `public/assets/os27/`。
-- 移动与缩放只使用 transform，每个系统同时只运行一块实时玻璃。
+- 移动与缩放只使用 transform，每个系统同时只运行一块实时玻璃。iOS 的控制中心与程序坞使用预先烘焙的玻璃（`src/glass/baked-glass.js`），手势进行时不再重绘。
+- 在手机上，屏幕底部与两侧留给系统手势：主屏幕手势从模拟器的横条处开始，系统的返回手势先在模拟器内后退一步，连续两次才会离开。
 
 ## Liquid Glass 开关
 
 页头右侧的「液态玻璃」开关（移动端在菜单里）和 `#/settings` 的总开关是同一个偏好（`liquid`，默认关闭，存于 `localStorage`）。
 
+- 材质：边缘高光由 `src/glass/rim.js` 按左上方的光源算出，折射按凸面圆角的 Snell 定律弯曲背景（`src/glass/liquid-glass.js`）。Safari 与 Firefox 不能对背景使用 SVG 滤镜，它们得到同样的边缘与原生模糊。
+- 深色画面经过页头下方时，页头改用深色配色（`src/glass/underlay.js`）。
 - **关闭**：平面页头、普通按钮与筛选标签，SVG 玻璃引擎只在实验室页面运行。
 - **开启**：页头换成共享 LiquidBottomTabs + backplate，按钮由 `siteAction()` 渲染为共享 LiquidButton（主按钮使用实色填充），项目筛选换成 LiquidBottomTabs，背景换成一层缓慢移动的光，内容卡片使用同一套半透明填充，不逐张做背景模糊。
 - 切换时 `main.js` 的 `remountForGlassMode()` 销毁所有玻璃控制器并重新挂载整个外壳；`index.html` 在首帧前读取偏好，避免闪烁。
@@ -43,6 +46,8 @@ ViudiraTech 官方开源社区网站。Vite + Vanilla JavaScript + GitHub API + 
 
 - `#/` — 首页
 - `#/projects` — Repository Explorer
+- `#/kernels` — 两款内核
+- `#/projects/uinxed-kernel`、`#/projects/spaceos-9` — 内核介绍与 StrictABI 评测
 - `#/about` — 关于我们
 - `#/community` — 社区 / 参与方式
 - `#/activity` — GitHub Public Events

@@ -190,8 +190,7 @@ html[data-theme='light'] {
   line-height: 1.8;
   color: rgba(255, 255, 255, 0.82);
 }
-.stage__links,
-.layer__links {
+.stage__links {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 22px;
@@ -284,7 +283,7 @@ html[data-theme='light'] {
   color: var(--text-primary);
 }
 
-/* No WebGL: stills for the two bodies, a quiet gradient for the rest. */
+/* No WebGL: stills of the scenes. */
 .stage__still {
   position: absolute;
   aspect-ratio: 1;
@@ -292,6 +291,15 @@ html[data-theme='light'] {
   mix-blend-mode: screen;
   -webkit-mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
   mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+}
+.stage__still--strata {
+  top: 0;
+  left: 72.5%;
+  height: 100%;
+  aspect-ratio: 149 / 175;
+  transform: translateX(-50%);
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 .stage__still--uinxed-kernel {
   top: 4%;
@@ -304,6 +312,13 @@ html[data-theme='light'] {
   width: min(38vw, 64svh);
 }
 @media (max-width: 760px) {
+  .stage__still--strata {
+    left: 50%;
+    height: auto;
+    width: 118%;
+    -webkit-mask-image: linear-gradient(#000 78%, transparent);
+    mask-image: linear-gradient(#000 78%, transparent);
+  }
   .stage__still--uinxed-kernel {
     top: 14%;
     left: -24%;
@@ -319,9 +334,6 @@ html[data-theme='light'] {
   display: none;
 }
 .stage.is-flat .stage__pin {
-  background: radial-gradient(70% 60% at 76% 46%, #16243a 0%, #060a12 48%, #000 78%);
-}
-.stage--duo.is-flat .stage__pin {
   background: #000;
 }
 .stage--field.is-flat .stage__pin {
@@ -455,34 +467,6 @@ html[data-over-stage='dark'] .site-header .brand img {
   color: var(--text-primary);
 }
 
-/* Layers as an index: label, claim, detail. */
-.layer {
-  display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  gap: 12px 24px;
-  padding: 32px 0;
-  border-top: 1px solid var(--border-subtle);
-}
-.layer:last-child {
-  border-bottom: 1px solid var(--border-subtle);
-}
-.layer__label {
-  margin: 6px 0 0;
-  font-size: 0.9375rem;
-  color: var(--text-secondary);
-}
-.layer h3 {
-  font-size: clamp(1.375rem, 1vw + 1rem, 1.875rem);
-  letter-spacing: -0.02em;
-}
-.layer > div {
-  grid-column: 2;
-}
-.layer div p:first-child {
-  margin: 4px 0 18px;
-  color: var(--text-secondary);
-}
-
 /* The two kernels, side by side at full width. */
 .kernel-panels {
   display: grid;
@@ -549,6 +533,97 @@ html[data-over-stage='dark'] .site-header .brand img {
 }
 .kernel-panel:hover .kernel-panel__go svg {
   transform: translateX(4px);
+}
+
+/* How a feature travels from one kernel to the other. */
+.journey {
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: journey;
+}
+.journey li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  padding: 24px 0;
+  border-top: 1px solid var(--border-subtle);
+  counter-increment: journey;
+}
+.journey li::before {
+  content: counter(journey);
+  grid-row: 1 / span 2;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.journey h3 {
+  margin: 0 0 6px;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  letter-spacing: -0.015em;
+}
+.journey p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* Side by side. */
+#compare {
+  scroll-margin-top: -40px;
+}
+#compare:focus {
+  outline: none;
+}
+.compare {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.compare :is(th, td) {
+  padding: 16px 20px 16px 0;
+  border-top: 1px solid var(--border-subtle);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: baseline;
+}
+.compare thead :is(th, td) {
+  padding: 0 20px 20px 0;
+  border-top: 0;
+}
+.compare thead td,
+.compare tbody th {
+  width: 26%;
+}
+.compare thead th {
+  font-size: clamp(1.25rem, 1.6vw, 1.625rem);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+.compare thead th::before {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 4px;
+  margin-bottom: 14px;
+  border-radius: 2px;
+  background: var(--uinxed);
+}
+.compare thead .compare__spaceos-9::before {
+  background: var(--spaceos);
+}
+.compare tbody th {
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+.compare tbody tr:last-child td {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.compare b {
+  font-size: 1.5rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
 }
 
 /* Evaluation figure. */
@@ -890,6 +965,11 @@ html[data-site-glass='off'] :is(.principle, .way-card) {
   .stage--center .stage__title h1 {
     font-size: clamp(2.375rem, 11.4vw, 4rem);
   }
+  /* Two lines stay two lines. */
+  .stage .stage__title h1.is-stacked {
+    font-size: clamp(1.75rem, 8.8vw, 3.5rem);
+    line-height: 1.2;
+  }
   .stage__deck {
     margin: 16px 0 24px;
   }
@@ -934,12 +1014,33 @@ html[data-site-glass='off'] :is(.principle, .way-card) {
   .eval-dims {
     gap: 36px 24px;
   }
-  .layer {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
+  .journey li {
+    grid-template-columns: 2rem minmax(0, 1fr);
   }
-  .layer > div {
-    grid-column: auto;
+  .compare thead td,
+  .compare tbody th {
+    width: auto;
+  }
+  /* The property name takes its own line, the two kernels stay side by side. */
+  .compare,
+  .compare :is(thead, tbody) {
+    display: block;
+  }
+  .compare tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 20px;
+  }
+  .compare thead td {
+    display: none;
+  }
+  .compare tbody th {
+    grid-column: 1 / -1;
+    padding-bottom: 0;
+  }
+  .compare tbody td {
+    padding-top: 4px;
+    border-top: 0;
   }
   .avail {
     grid-template-columns: minmax(0, 1fr) auto auto 1.25rem;
@@ -972,6 +1073,14 @@ html[data-site-glass='on'] .stage__title .button-row {
 }
 html[data-site-glass='on'] .page-intro__field {
   display: none;
+}
+/* The field dissolves into the light behind the whole page. */
+html[data-site-glass='on'] .stage--field {
+  background: none;
+}
+html[data-site-glass='on'] .stage--field .stage__art {
+  -webkit-mask-image: linear-gradient(#000 45%, transparent 96%);
+  mask-image: linear-gradient(#000 45%, transparent 96%);
 }
 html[data-site-glass='on'] .page-intro {
   min-height: 0;

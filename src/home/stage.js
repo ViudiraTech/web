@@ -1,16 +1,17 @@
-// Mounts the homepage opening: starts the chosen scene and turns scroll
+// Mounts a full-screen opening: starts its scene and turns scroll
 // position into a 0..N progress value (0 = title, 1..N = the copy steps).
 
 import { wirePause, startHero, worldStill } from '../strictabi/hero-start.js';
-import { STAGES } from './options.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
+// Without WebGL the scene is a picture of itself.
+const STILLS = { strata: ['strata'], duo: ['uinxed-kernel', 'spaceos-9'], field: [] };
+
 function startScene(kind, canvas, host, pause, onReady) {
+  const onFlat = () => canvas.insertAdjacentHTML('afterend', STILLS[kind]
+    .map((id) => `<img class="stage__still stage__still--${id}" src="${worldStill(id)}" alt="" decoding="async" />`).join(''));
   if (kind === 'duo') {
-    // Without WebGL the two bodies are pictures of the same scene.
-    const onFlat = () => canvas.insertAdjacentHTML('afterend', ['uinxed-kernel', 'spaceos-9']
-      .map((id) => `<img class="stage__still stage__still--${id}" src="${worldStill(id)}" alt="" decoding="async" />`).join(''));
     return startHero(canvas, host, pause, 'duo', { onReady, onFlat });
   }
   let driver = null;
@@ -23,6 +24,7 @@ function startScene(kind, canvas, host, pause, onReady) {
     if (!d) {
       host.classList.add('is-flat');
       pause.hidden = true;
+      onFlat();
       return;
     }
     driver = d;
@@ -33,7 +35,7 @@ function startScene(kind, canvas, host, pause, onReady) {
     ? import('./field.js').then((m) => m.mountField(canvas, { seed: 2.4 }))
     : import('./strata3d.js').then((m) => (dead ? null : m.strataWebGL(canvas, host)));
   load.then(ready).catch((err) => {
-    console.warn('Homepage scene unavailable, showing the plain title', err);
+    console.warn('Opening scene unavailable, showing the plain title', err);
     ready(null);
   });
   return () => {
@@ -44,11 +46,11 @@ function startScene(kind, canvas, host, pause, onReady) {
 }
 
 export function mountStage(root) {
-  const stage = root.querySelector('[data-home-stage]');
-  const canvas = stage?.querySelector('[data-home-art]');
+  const stage = root.querySelector('[data-stage]');
+  const canvas = stage?.querySelector('[data-stage-art]');
   if (!stage || !canvas) return () => {};
   const html = document.documentElement;
-  const kind = stage.dataset.stage;
+  const { stage: kind, tone } = stage.dataset;
   const title = stage.querySelector('[data-stage-title]');
   const steps = [...stage.querySelectorAll('[data-stage-step]')];
   const jumps = [...stage.querySelectorAll('[data-stage-jump]')];
@@ -79,7 +81,7 @@ export function mountStage(root) {
     const rect = stage.getBoundingClientRect();
     const header = document.querySelector('.site-header, .site-nav')?.offsetHeight || 64;
     const over = rect.bottom > header;
-    html.dataset.overStage = over ? (STAGES[kind]?.dark ? 'dark' : 'soft') : 'off';
+    html.dataset.overStage = over ? tone : 'off';
     if (!N || reduce) return;
     const travel = Math.max(1, rect.height - window.innerHeight);
     // The last step holds for a moment before the page moves on.

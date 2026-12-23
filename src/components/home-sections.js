@@ -1,9 +1,8 @@
 import { phrases } from '../utils/phrases.js';
 import { icons } from '../utils/icons.js';
 import { escapeHtml } from '../utils/html.js';
-import { FEATURED_PROJECTS, LAYERS, LIMITATIONS, MEMBERS } from '../data/organization.js';
+import { FEATURED_PROJECTS, LIMITATIONS, MEMBERS } from '../data/organization.js';
 import { BENCHMARK } from '../data/benchmarks.js';
-import { getLaunchOptions } from '../home/options.js';
 import { kernelPageForRepo } from '../strictabi/shell.js';
 import { worldStill } from '../strictabi/hero-start.js';
 import { routeHref } from '../router/routes.js';
@@ -56,32 +55,14 @@ export function orgStats(repos = [], state = 'loading') {
 
 const score = (v) => v.toFixed(2);
 const target = (id) => BENCHMARK.targets.find((t) => t.id === id);
-const note = (n) => `<sup class="note-ref"><a href="#note-${n}" data-note="${n}" aria-label="脚注 ${n}">${n}</a></sup>`;
+export const noteRef = (n) => `<sup class="note-ref"><a href="#note-${n}" data-note="${n}" aria-label="脚注 ${n}">${n}</a></sup>`;
 
 export function homeLede() {
   return `<section class="launch launch--lede">
     <div class="launch-prose reveal">
       <p class="launch-lead">计算机由许多层构成，而大多数人只接触最上面的一层。ViudiraTech 从另一端开始。</p>
       <p>我们是由中国学生发起的独立技术社区。我们从零编写固件、内核、编程语言与开发工具，以此理解一台机器从上电到运行程序的每一步，并公开过程中的全部代码。</p>
-      <p>其中，两款内核已经走到可以被严格衡量的阶段。在检验 Linux 兼容性的 ${BENCHMARK.suite} 基准上，SpaceOS-9 的总指数为 ${score(target('spaceos-9').index)}，与真实的 Linux 内核持平。社区旗舰 Uinxed-Kernel 为 ${score(target('uinxed-kernel').index)}${note(1)}。</p>
-    </div>
-  </section>`;
-}
-
-export function homeLayers() {
-  // The 「系统栈」 opening already walks through the layers.
-  if (getLaunchOptions().stage === 'strata') return '';
-  return `<section class="launch">
-    <div class="launch-prose reveal">
-      <h2>一层一层，向上构建</h2>
-      <p>从机器执行的第一条指令，到用户打开的应用，我们的项目分布在系统栈的每一层。</p>
-    </div>
-    <div class="launch-wide layer-list">
-      ${LAYERS.map((layer) => `<article class="layer reveal">
-        <p class="layer__label">${layer.label}</p>
-        <h3>${layer.title.replaceAll('|', '')}</h3>
-        <div><p>${layer.copy}</p><p class="layer__links">${layer.repos.map(projectLink).join('')}</p></div>
-      </article>`).join('')}
+      <p>其中，两款内核已经走到可以被严格衡量的阶段。在检验 Linux 兼容性的 ${BENCHMARK.suite} 基准上，SpaceOS-9 的总指数为 ${score(target('spaceos-9').index)}，与真实的 Linux 内核持平。社区旗舰 Uinxed-Kernel 为 ${score(target('uinxed-kernel').index)}${noteRef(1)}。</p>
     </div>
   </section>`;
 }
@@ -108,6 +89,7 @@ export function homeKernels() {
         </span>
       </a>`).join('')}
     </div>
+    <div class="launch-full launch-more">${siteAction({ label: `并排比较两款内核 ${icons.arrow(15)}`, href: '#/kernels' })}</div>
   </section>`;
 }
 
@@ -131,7 +113,7 @@ export function homeEvaluation() {
           <dl>${rows.map((t) => `<div><dt>${t.name}</dt><dd>${bar(t, t.dims[d.id])}<b>${score(t.dims[d.id])}</b></dd></div>`).join('')}</dl>
         </div>`).join('')}
       </div>
-      <p class="eval-note">每项测试运行三轮，取多数结果。评测于 ${BENCHMARK.date}在 QEMU 与 KVM 中完成${note(1)}。<a class="text-ref" href="${routeHref('uinxed-kernel')}">查看完整数据</a></p>
+      <p class="eval-note">每项测试运行三轮，取多数结果。评测于 ${BENCHMARK.date}在 QEMU 与 KVM 中完成${noteRef(1)}。<a class="text-ref" href="${routeHref('uinxed-kernel')}">查看完整数据</a></p>
     </figure>
   </section>`;
 }
@@ -187,7 +169,7 @@ export function homeNext() {
   </section>`;
 }
 
-export function homeNotes() {
+export function benchmarkNotes() {
   return `<section class="launch launch--notes">
     <div class="launch-prose">
       <h2>脚注</h2>

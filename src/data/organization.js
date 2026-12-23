@@ -11,11 +11,10 @@ export const ORG = Object.freeze({
   github: 'https://github.com/ViudiraTech',
   motto: 'We don’t just use systems. We build them.',
   mottoZh: '我们不只是使用系统，我们亲手构建它们。',
-  summary: 'ViudiraTech 是由中国学生发起的独立技术社区。我们从零编写内核、编译器、固件和开发工具，以此理解计算机从上电到运行程序的每一步，并公开过程中的全部代码。',
 });
 
 // The system stack from the first instruction up. On the homepage each layer is
-// one stop of the 「系统栈」 scene; the other openings list the layers as text.
+// one stop of the 「系统栈」 scene.
 // `|` in a title marks the preferred line break.
 export const LAYERS = [
   {
@@ -57,6 +56,26 @@ export const KERNEL_STEPS = [
     copy: '用 Rust 重新实现的多架构内核，面向 x86_64、AArch64 与 RISC-V 64。新的子系统先在这里得到验证，再进入 Uinxed。',
     repos: ['SpaceOS-9'],
   },
+];
+
+// How work moves between the two kernels.
+export const KERNEL_JOURNEY = [
+  ['先在 SpaceOS-9 中实现', '新的子系统与 Linux 接口首先出现在研究平台上。在这里，尝试和推翻都没有负担。'],
+  ['用真实的 Linux 检验', 'StrictABI 在同样的虚拟机里运行两款内核与真实的 Linux，逐项比对它们的行为。'],
+  ['成熟后汇入 Uinxed-Kernel', '经过验证的设计，由社区旗舰重新落地，并在那里长期维护。'],
+];
+
+// Side by side: [property, Uinxed-Kernel, SpaceOS-9]. Facts follow each
+// project's README and the notes in public/data/strictabi.
+export const KERNEL_COMPARISON = [
+  ['定位', '社区旗舰', '研究平台'],
+  ['语言', 'C', 'Rust'],
+  ['处理器架构', 'x86-64', 'x86-64、AArch64、RISC-V 64'],
+  ['调度算法', 'EEVDF', 'EEVDF'],
+  ['代表性子系统', '自研 TCP/IP 协议栈，统一页缓存', 'VirtIO GPU 图形，ALSA 兼容音频'],
+  ['启动 systemd', '尚不能完整启动', '可以完整启动'],
+  ['许可证', 'Apache-2.0', '尚未附带'],
+  ['被测版本', '1.0.0-alpha.1', '6.0-spk，含未提交的修改'],
 ];
 
 // Curated descriptions for featured repositories. `name` must match the GitHub
