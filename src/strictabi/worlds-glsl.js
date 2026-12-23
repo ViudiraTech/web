@@ -2,6 +2,8 @@
 // the same thing, points of light: two spheres, a ring and the stream that
 // links them. All motion is computed in the vertex shaders.
 
+import { STIR_GLSL } from '../home/stir.js';
+
 // Gradient noise on a sine-free hash (after Dave Hoskins, MIT).
 const NOISE = /* glsl */ `
 vec3 hash33(vec3 p){
@@ -25,7 +27,7 @@ export const ORB_FRAG = /* glsl */ `
 uniform vec3 uSun;uniform vec3 cDeep;uniform vec3 cRim;uniform float uIntro;varying vec3 vN;varying vec3 vP;
 void main(){
   vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vP);
-  float lit=0.5+0.5*dot(N,uSun);float edge=1.0-max(dot(N,V),0.0);
+  float lit=0.5+0.5*dot(N,uSun);float edge=clamp(1.0-dot(N,V),0.0,1.0);
   vec3 c=cDeep*(0.10+1.15*lit*lit*lit);
   c+=cRim*(pow(edge,3.2)*0.62+pow(edge,9.0)*0.9)*(0.06+1.0*lit*lit);
   gl_FragColor=vec4(c*uIntro,1.0);
@@ -48,6 +50,7 @@ uniform float uKind;uniform float uTime;uniform float uPixel;uniform float uScal
 uniform vec3 cLow;uniform vec3 cMid;uniform vec3 cHigh;
 varying vec3 vC;
 ${NOISE}
+${STIR_GLSL}
 vec3 yaw(vec3 d,float a){float c=cos(a);float s=sin(a);return vec3(c*d.x+s*d.z,d.y,c*d.z-s*d.x);}
 void main(){
   vec3 d=position;float f;float spark=0.0;
@@ -75,18 +78,20 @@ void main(){
       float k=float(i);float ph=fract(uTime*0.055+k*0.27);
       vec3 c=normalize(hash33(vec3(k*3.1+floor(uTime*0.055+k*0.27),k+2.0,5.0))*2.0-1.0);
       float a=acos(clamp(dot(d,c),-1.0,1.0));
-      spark+=exp(-pow((a-ph*1.5)*17.0,2.0))*(1.0-ph)*smoothstep(0.0,0.08,ph);
+      float front=(a-ph*1.5)*17.0;
+      spark+=exp(-front*front)*(1.0-ph)*smoothstep(0.0,0.08,ph);
     }
   }
   vec4 w=modelMatrix*vec4(d,1.0);vec3 N=normalize(mat3(modelMatrix)*d);
-  vec4 mv=viewMatrix*w;gl_Position=projectionMatrix*mv;
+  gl_Position=projectionMatrix*viewMatrix*w;
+  float moved=stir(gl_Position,aSeed,0.42);
   float facing=dot(N,normalize(cameraPosition-w.xyz));
   float lit=0.5+0.5*dot(N,uSun);lit=mix(0.05,1.0,lit*lit*(1.4-0.4*lit));
   float front=smoothstep(-0.05,0.12,facing);
   float tw=0.86+0.14*sin(uTime*(0.6+aSeed*1.5)+aSeed*40.0);
   vec3 c=f<0.5?mix(cLow,cMid,f*2.0):mix(cMid,cHigh,f*2.0-1.0);
   c=mix(c,cHigh*1.35,clamp(spark,0.0,1.0)*0.75);
-  float a=(0.16+0.95*f*f+spark*0.8)*lit*tw*front;
+  float a=(0.16+0.95*f*f+spark*0.8+moved*0.5)*lit*tw*front;
   if(uKind>1.5)a=1.5*(0.25+0.75*lit)*front;
   float size=(0.42+0.72*f+spark*0.35)*uScale;
   // Emerges from the centre of the disc outwards.
@@ -108,20 +113,22 @@ attribute vec4 aRing;
 uniform float uTime;uniform float uPixel;uniform float uScale;uniform float uIntro;uniform vec3 uSun;uniform vec3 uCenter;uniform float uRadius;
 uniform vec3 cLow;uniform vec3 cMid;uniform vec3 cHigh;
 varying vec3 vC;
+${STIR_GLSL}
 void main(){
   float a=aRing.x+uTime*0.10/pow(aRing.y,1.5);
   vec4 w=modelMatrix*vec4(cos(a)*aRing.y,(fract(aRing.z*17.0)-0.5)*0.012,sin(a)*aRing.y,1.0);
   gl_Position=projectionMatrix*viewMatrix*w;
+  float moved=stir(gl_Position,fract(aRing.z*53.0),1.0);
   vec3 p=(w.xyz-uCenter)/uRadius;float al=dot(p,uSun);
   float shade=al<0.0?smoothstep(0.90,1.12,length(p-uSun*al)):1.0;
   float side=0.45+0.55*(0.5+0.5*dot(normalize(p),normalize(vec3(uSun.xy,uSun.z*0.4))));
   float tw=0.75+0.25*sin(uTime*(0.8+aRing.z*2.0)+aRing.z*60.0);
   float glint=step(0.988,aRing.z);
   vec3 c=mix(mix(cMid,cHigh,aRing.w),vec3(1.0,0.86,0.62),step(0.95,fract(aRing.z*7.0))*0.7);
-  float size=(0.55+0.45*fract(aRing.z*31.0)+glint*0.9)*uScale;
+  float size=(0.55+0.45*fract(aRing.z*31.0)+glint*0.9)*uScale*(1.0+moved*0.5);
   gl_PointSize=max(size*uPixel,0.9);
   float in_=smoothstep(0.0,0.35,uIntro*1.35-(aRing.y-1.2)*0.9);
-  vC=c*(0.10+0.95*aRing.w+glint*0.9)*tw*side*(0.05+0.95*shade)*in_*min(size*uPixel/0.9,1.0);
+  vC=c*(0.10+0.95*aRing.w+glint*0.9+moved*0.7)*tw*side*(0.05+0.95*shade)*in_*min(size*uPixel/0.9,1.0);
 }`;
 
 /* ----------------------------------------------------------- stream */
@@ -135,6 +142,7 @@ uniform float uTime;uniform float uPixel;uniform float uAlpha;uniform float uInt
 uniform vec3 cIce;uniform vec3 cWhite;uniform vec3 cGold;uniform vec3 cAmber;
 varying vec3 vC;varying float vKind;
 ${NOISE}
+${STIR_GLSL}
 vec3 along(float s){
   float cut=uWrap>0.0?0.60:1.0;
   if(s<cut){float t=s/cut;float k=1.0-t;return uP[0]*k*k*k+uP[1]*3.0*k*k*t+uP[2]*3.0*k*t*t+uP[3]*t*t*t;}
@@ -149,7 +157,7 @@ void main(){
   vec3 p=along(s);vec3 T=normalize(along(min(s+0.004,1.0))-along(max(s-0.004,0.0))+1e-6);
   vec3 A=normalize(cross(T,vec3(0.0,0.25,1.0)));vec3 B=cross(T,A);
   // Seven strands braided around the path; the rest is loose scatter.
-  float wide=uWide*(0.10+0.90*pow(sin(3.14159*pow(s,0.8)),1.4))*mix(1.0,0.55,smoothstep(0.55,0.8,s));
+  float wide=uWide*(0.10+0.90*pow(max(sin(3.14159*pow(max(s,1e-4),0.8)),0.0),1.4))*mix(1.0,0.55,smoothstep(0.55,0.8,s));
   float ang=aFlow.y*0.8976+s*7.0-uTime*0.10+sin(s*9.0+aFlow.y*2.1)*0.7;
   float rad=wide*(0.35+0.65*fract(aFlow.y*0.37+0.2));
   vec2 off=vec2(cos(ang),sin(ang)*0.55)*rad;
@@ -157,7 +165,8 @@ void main(){
   off=mix(off+loose*wide*0.10,loose*wide*1.35,aFlow.z);
   float wob=noise(vec3(s*5.0,aFlow.y,uTime*0.10))*wide*0.6;
   p+=A*(off.x+wob)+B*off.y;
-  vec4 mv=viewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;
+  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);
+  float moved=stir(gl_Position,fract(h*41.3),1.15);
   float k1=fract(h*7.13);float k2=fract(h*23.7);
   vKind=0.0;float size=mix(0.75,1.75,k1*k1);float a=mix(0.35,1.0,k2);
   if(h>0.992){vKind=2.0;size=mix(7.0,14.0,k1);a=0.045;}
@@ -167,8 +176,8 @@ void main(){
   float in_=smoothstep(s-0.08,s,uIntro*1.1);
   float hot=smoothstep(0.18,0.72,s);
   vec3 cool=mix(cIce,cWhite,step(0.72,k1));vec3 warm=mix(mix(cAmber,cGold,step(0.35,k2)),cWhite,step(0.90,k1));
-  vC=mix(cool,warm,step(k2,hot))*a*tw*end_*in_*uAlpha;
-  gl_PointSize=size*uPixel;
+  vC=mix(cool,warm,step(k2,hot))*a*tw*end_*in_*uAlpha*(1.0+moved*1.1);
+  gl_PointSize=size*uPixel*(1.0+moved*0.45);
 }`;
 export const FLOW_FRAG = /* glsl */ `
 varying vec3 vC;varying float vKind;
@@ -185,10 +194,12 @@ void main(){
 
 export const STAR_VERT = /* glsl */ `
 attribute vec3 aStar;uniform float uPixel;uniform float uTime;uniform vec2 uShift;varying vec3 vC;
+${STIR_GLSL}
 void main(){
-  vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0);p.xy+=uShift*p.w;gl_Position=p;
-  float m=aStar.x;gl_PointSize=(1.0+m*1.6)*uPixel;
-  vC=mix(vec3(1.0,0.84,0.66),vec3(0.70,0.82,1.0),aStar.y)*(0.10+m*m*1.1)*(0.8+0.2*sin(uTime*(0.4+aStar.z)+aStar.z*50.0));
+  vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.0);p.xy+=uShift*p.w;
+  float moved=stir(p,aStar.z,0.8);gl_Position=p;
+  float m=aStar.x;gl_PointSize=(1.0+m*1.6)*uPixel*(1.0+moved*0.5);
+  vC=mix(vec3(1.0,0.84,0.66),vec3(0.70,0.82,1.0),aStar.y)*(0.10+m*m*1.1)*(0.8+0.2*sin(uTime*(0.4+aStar.z)+aStar.z*50.0)+moved);
 }`;
 export const STAR_FRAG = /* glsl */ `
 uniform float uIntro;varying vec3 vC;

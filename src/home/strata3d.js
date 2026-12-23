@@ -11,6 +11,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
+import { STIR_GLSL, createStir } from './stir.js';
+
 const GAP = 1.5;
 const HALF = 1.7;
 const PLATE_COLORS = ['#ff9d4d', '#ffd98a', '#bcd6ff', '#7fb0ff'];
@@ -38,14 +40,15 @@ void main(){
   float r=length(p);
   float t=fract(uTime*0.16-uPhase);
   float front=t*3.4;
-  float ring=exp(-pow((r-front)*3.2,2.0))*(1.0-t);
+  float k=(r-front)*3.2;
+  float ring=exp(-k*k)*(1.0-t);
   float near=exp(-r*1.5);
   float etch=e.r*(0.12+0.55*ring+0.8*near)*(0.35+0.75*uFocus);
   vec3 body=vec3(0.006,0.007,0.010)+cTint*(0.006+0.13*near*near+0.018*glow);
   float side=0.55+0.45*sin(atan(p.y,p.x)*2.0+0.9);
   vec3 c=body+cTint*etch*0.95+mix(cTint,vec3(1.0),0.3)*rim*(0.14+0.4*uFocus)*side+cTint*ring*0.035;
   float a=clamp(0.5+0.2*glow+rim+etch,0.0,1.0);
-  gl_FragColor=vec4(c*uIntro,a*mix(0.55,1.0,uFocus)*uIntro);
+  gl_FragColor=vec4(min(c,vec3(4.0))*uIntro,a*mix(0.55,1.0,uFocus)*uIntro);
 }`;
 
 const BLOCK_VERT = /* glsl */ `
@@ -58,7 +61,7 @@ void main(){
   vec3 origin=instanceMatrix[3].xyz;
   float r=length(origin.xz);
   float lift=1.0;
-  if(uWave>0.5)lift=0.28+0.72*pow(0.5+0.5*sin(r*3.4-uTime*1.05+aSeed.x*1.6),2.0)*(0.5+aSeed.y);
+  if(uWave>0.5){float s1=0.5+0.5*sin(r*3.4-uTime*1.05+aSeed.x*1.6);lift=0.28+0.72*s1*s1*(0.5+aSeed.y);}
   vec3 p=position;p.y=(p.y+0.5)*lift;
   s.y*=lift;vScale=s;vH=p.y;vR=r;
   vec4 w=modelMatrix*instanceMatrix*vec4(p,1.0);
@@ -76,15 +79,19 @@ varying vec2 vUv;varying vec3 vN;varying vec3 vV;varying vec3 vL;varying vec3 vS
 void main(){
   vec3 an=abs(vN);
   vec2 dim=an.y>0.5?vScale.xz:(an.x>0.5?vScale.zy:vScale.xy);
-  vec2 q=min(vUv,1.0-vUv)*dim;
+  // On a face seen edge-on, multisampling evaluates vUv outside 0..1. Unclamped,
+  // exp() below then returns an enormous number and bloom floods the screen.
+  vec2 uv=clamp(vUv,0.0,1.0);
+  vec2 q=min(uv,1.0-uv)*dim;
   float d=min(q.x,q.y);
   float w=fwidth(d);
   float edge=1.0-smoothstep(w*0.4,w*1.5+0.002,d);
   float soft=exp(-d*26.0);
   float top=step(0.5,vN.y);
-  float fres=pow(1.0-abs(dot(normalize(vN),normalize(vV))),3.0);
+  float fres=pow(max(1.0-abs(dot(normalize(vN),normalize(vV))),0.0),3.0);
   float t=fract(uTime*0.16-uPhase);
-  float ring=exp(-pow((vR-t*3.4)*2.6,2.0))*(1.0-t);
+  float k=(vR-t*3.4)*2.6;
+  float ring=exp(-k*k)*(1.0-t);
   // The beam is the light source: faces turned to it glow, the rest is smoke.
   vec3 N=normalize(vN);vec3 V=normalize(vV);vec3 L=normalize(vL);
   float fall=1.0/(0.35+dot(vL,vL)*1.5);
@@ -94,7 +101,7 @@ void main(){
   vec3 base=vec3(0.010,0.012,0.016)+cTint*(0.012+0.035*sky*sky+0.34*diff)+mix(cTint,vec3(1.0),0.5)*gloss*0.7;
   float text=0.0;
   if(uLines>0.5&&an.z>0.5){
-    vec2 g=vec2(vUv.x,1.0-vUv.y);
+    vec2 g=vec2(uv.x,1.0-uv.y);
     float row=floor(g.y*15.0);
     float len=0.24+0.62*fract(sin(row*91.7+vSeed*37.0)*4375.5);
     float ind=0.08+0.07*floor(3.0*fract(sin(row*17.3+vSeed*11.0)*913.3));
@@ -104,7 +111,7 @@ void main(){
     text+=step(abs(g.y-0.085),0.004);
   }
   vec3 c=base+cTint*(edge*(0.10+0.16*uFocus+0.55*fall)+soft*0.02+fres*0.07+ring*(0.16*top+0.30*edge)+text*0.5);
-  gl_FragColor=vec4(c*uIntro*(0.3+0.7*uFocus),0.94*uIntro);
+  gl_FragColor=vec4(min(c,vec3(4.0))*uIntro*(0.3+0.7*uFocus),0.94*uIntro);
 }`;
 
 const BEAM_VERT = /* glsl */ `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`;
@@ -125,6 +132,7 @@ void main(){
 const SPARK_VERT = /* glsl */ `
 attribute vec4 aSeed;uniform float uTime;uniform float uPixelRatio;uniform float uIntro;uniform vec3 uC[4];
 varying float vA;varying vec3 vC;
+${STIR_GLSL}
 void main(){
   float layer=floor(aSeed.x*4.0);
   float t=fract(uTime*(0.05+aSeed.y*0.05)+aSeed.z);
@@ -138,10 +146,11 @@ void main(){
   vec3 p=vec3(cos(a)*rad,y+0.02*sin(uTime*2.0+aSeed.z*30.0),sin(a)*rad);
   p.xz+=(1.0-out_)*0.035*vec2(sin(aSeed.z*90.0+uTime*3.0),cos(aSeed.z*70.0+uTime*3.0));
   vec4 mv=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;
-  vA=smoothstep(0.0,0.08,t)*(1.0-smoothstep(0.82,1.0,t))*uIntro;
+  float moved=stir(gl_Position,aSeed.z,1.2);
+  vA=smoothstep(0.0,0.08,t)*(1.0-smoothstep(0.82,1.0,t))*uIntro*(1.0+moved*0.8);
   int i=int(layer);vC=i==0?uC[0]:i==1?uC[1]:i==2?uC[2]:uC[3];
   vC=mix(vC,vec3(1.0),0.35*(1.0-out_));
-  gl_PointSize=mix(1.6,4.2,aSeed.y)*uPixelRatio*(7.0/max(-mv.z,0.5));
+  gl_PointSize=mix(1.6,4.2,aSeed.y)*uPixelRatio*(7.0/max(-mv.z,0.5))*(1.0+moved*0.4);
 }`;
 const SPARK_FRAG = /* glsl */ `
 varying float vA;varying vec3 vC;
@@ -149,9 +158,11 @@ void main(){vec2 c=gl_PointCoord*2.0-1.0;float r2=dot(c,c);if(r2>1.0)discard;gl_
 
 const DUST_VERT = /* glsl */ `
 attribute float aSeed;uniform float uTime;uniform float uPixelRatio;varying float vA;
+${STIR_GLSL}
 void main(){vec3 p=position;p.y+=mod(uTime*0.03*(0.5+aSeed)+aSeed*9.0,9.0)-4.5;
   vec4 mv=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;
-  vA=(0.1+0.3*fract(aSeed*7.7))*smoothstep(0.4,2.5,-mv.z);
+  float moved=stir(gl_Position,fract(aSeed*3.3),1.2);
+  vA=(0.1+0.3*fract(aSeed*7.7)+moved*0.5)*smoothstep(0.4,2.5,-mv.z);
   gl_PointSize=mix(1.2,3.0,fract(aSeed*5.1))*uPixelRatio*(6.0/max(-mv.z,0.8));}`;
 const DUST_FRAG = /* glsl */ `varying float vA;void main(){vec2 c=gl_PointCoord*2.0-1.0;float r2=dot(c,c);if(r2>1.0)discard;gl_FragColor=vec4(0.82,0.88,1.0,exp(-r2*4.0)*vA);}`;
 
@@ -381,6 +392,7 @@ export function strataWebGL(canvas, hostEl) {
   const time = { value: 0 };
   const intro = { value: reduce ? 1 : 0 };
   const px = { value: 1 };
+  const stir = createStir(canvas, hostEl, { enabled: !reduce });
   const disposables = [];
 
   const plateGeo = new THREE.PlaneGeometry(HALF * 2, HALF * 2);
@@ -484,7 +496,7 @@ export function strataWebGL(canvas, hostEl) {
     scene.add(pts);
   };
   const sr = rng(9);
-  pointCloud(small ? 900 : 2200, 4, (p, s) => s.forEach((_, i) => { s[i] = sr(); }), SPARK_VERT, SPARK_FRAG, { uTime: time, uPixelRatio: px, uIntro: intro, uC: { value: colors } }, 21);
+  pointCloud(small ? 900 : 2200, 4, (p, s) => s.forEach((_, i) => { s[i] = sr(); }), SPARK_VERT, SPARK_FRAG, { uTime: time, uPixelRatio: px, uIntro: intro, uC: { value: colors }, ...stir.uniforms }, 21);
   pointCloud(
     small ? 160 : 320,
     1,
@@ -494,7 +506,7 @@ export function strataWebGL(canvas, hostEl) {
     }),
     DUST_VERT,
     DUST_FRAG,
-    { uTime: time, uPixelRatio: px },
+    { uTime: time, uPixelRatio: px, ...stir.uniforms },
     22,
   );
 
@@ -524,6 +536,7 @@ export function strataWebGL(canvas, hostEl) {
     composer.setSize(W, H);
     bloom.resolution.set((W * dpr) / 2, (H * dpr) / 2);
     px.value = dpr;
+    if (!stir.uniforms.tStir.value || camera.aspect !== W / H) stir.resize(W, H);
     camera.aspect = W / H;
   };
 
@@ -572,6 +585,7 @@ export function strataWebGL(canvas, hostEl) {
     pos += (target - pos) * (1 - Math.exp(-dt * 5.5));
     pointer.sx += (pointer.x - pointer.sx) * (1 - Math.exp(-dt * 3));
     pointer.sy += (pointer.y - pointer.sy) * (1 - Math.exp(-dt * 3));
+    stir.update(dt);
     place();
     composer.render(dt);
   };
@@ -580,14 +594,15 @@ export function strataWebGL(canvas, hostEl) {
     raf = requestAnimationFrame(loop);
     const gap = last ? now - last : 1000 / 60;
     last = now;
-    step(Math.min(1 / 20, gap / 1000));
-    // Lower the resolution when the device cannot keep up.
+    // Lower the resolution when the device cannot keep up. Resizing clears the
+    // canvas, so it comes before the frame is drawn, never after.
     slow = gap > 25 && gap < 250 ? slow + 1 : Math.max(0, slow - 0.5);
     if (slow > 16 && quality > 0.5) {
       quality -= 0.17;
       slow = 0;
       layout();
     }
+    step(Math.min(1 / 20, gap / 1000));
   };
   const sync = () => {
     const run = visible && !paused && !document.hidden && !reduce;
@@ -605,8 +620,10 @@ export function strataWebGL(canvas, hostEl) {
   };
   if (!reduce) hostEl.addEventListener('pointermove', onMove, { passive: true });
   const ro = new ResizeObserver(() => {
+    const rect = canvas.getBoundingClientRect();
+    if (Math.round(rect.width) === W && Math.round(rect.height) === H) return;
     layout();
-    if (!raf) step(0.0001);
+    step(0.0001);
   });
   const io = new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
@@ -652,6 +669,7 @@ export function strataWebGL(canvas, hostEl) {
       document.removeEventListener('visibilitychange', sync);
       canvas.removeEventListener('webglcontextlost', onLost);
       hostEl.removeEventListener('pointermove', onMove);
+      stir.destroy();
       scene.traverse((o) => {
         o.geometry?.dispose?.();
         o.material?.dispose?.();

@@ -15,6 +15,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import * as GLSL from './worlds-glsl.js';
+import { createStir } from '../home/stir.js';
 
 export function webglAvailable() {
   try {
@@ -188,7 +189,8 @@ export function worldsWebGL(canvas, hostEl, { mode = 'duo', still = false, at = 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 2, 0.1, 60);
   camera.position.set(0, 0, CAM);
-  const common = { uTime: { value: 0 }, uPixel: { value: 1 }, uIntro: { value: reduce ? 1 : 0 } };
+  const stir = createStir(canvas, hostEl, { enabled: !reduce });
+  const common = { uTime: { value: 0 }, uPixel: { value: 1 }, uIntro: { value: reduce ? 1 : 0 }, ...stir.uniforms };
   const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
   const points = (attrs, vertexShader, fragmentShader, uniforms, options = {}) => {
     const geo = new THREE.BufferGeometry();
@@ -286,6 +288,7 @@ export function worldsWebGL(canvas, hostEl, { mode = 'duo', still = false, at = 
   let W = 1;
   let H = 1;
   let quality = 1;
+  let stirAspect = 0;
   let dpr = 1;
   const layout = () => {
     const rect = canvas.getBoundingClientRect();
@@ -300,6 +303,8 @@ export function worldsWebGL(canvas, hostEl, { mode = 'duo', still = false, at = 
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
     common.uPixel.value = Math.max(1, dpr);
+    if (!stir.uniforms.tStir.value || W / H !== stirAspect) stir.resize(W, H);
+    stirAspect = W / H;
     frames = worldFrames(mode, W / H);
   };
 
@@ -377,6 +382,7 @@ export function worldsWebGL(canvas, hostEl, { mode = 'duo', still = false, at = 
     look.x += (look.tx - look.x) * (1 - Math.exp(-dt * 2.6));
     look.y += (look.ty - look.y) * (1 - Math.exp(-dt * 2.6));
     if (!reduce) intro = Math.min(1, intro + dt / 2.4);
+    stir.update(dt);
     place();
     grade.uniforms.uSeed.value = (t * 60) % 97;
     composer.render(dt);
@@ -392,14 +398,15 @@ export function worldsWebGL(canvas, hostEl, { mode = 'duo', still = false, at = 
     raf = requestAnimationFrame(loop);
     const gap = last ? now - last : 16.7;
     last = now;
-    step(Math.min(0.05, gap / 1000));
-    // Lower the resolution when the device cannot keep up.
+    // Lower the resolution when the device cannot keep up. Resizing clears the
+    // canvas, so it comes before the frame is drawn, never after.
     slow = gap > 25 && gap < 250 ? slow + 1 : Math.max(0, slow - 0.5);
     if (slow > 16 && quality > 0.5) {
       quality -= 0.17;
       slow = 0;
       layout();
     }
+    step(Math.min(0.05, gap / 1000));
   };
   const sync = () => {
     const run = visible && !paused && !document.hidden && !reduce;
@@ -419,8 +426,10 @@ export function worldsWebGL(canvas, hostEl, { mode = 'duo', still = false, at = 
   const ro = new ResizeObserver(() => {
     cancelAnimationFrame(resizeRaf);
     resizeRaf = requestAnimationFrame(() => {
+      const rect = canvas.getBoundingClientRect();
+      if (Math.round(rect.width) === W && Math.round(rect.height) === H) return;
       layout();
-      if (!raf) step(0.0001);
+      step(0.0001);
     });
   });
   ro.observe(canvas);
@@ -465,6 +474,7 @@ export function worldsWebGL(canvas, hostEl, { mode = 'duo', still = false, at = 
       canvas.removeEventListener('webglcontextlost', onLost);
       hostEl.removeEventListener('pointermove', onMove);
       hostEl.removeEventListener('pointerleave', onLeave);
+      stir.destroy();
       scene.traverse((o) => {
         o.geometry?.dispose?.();
         o.material?.dispose?.();
