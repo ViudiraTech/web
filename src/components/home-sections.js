@@ -157,7 +157,7 @@ function availabilityRow(project, repos) {
     <span class="avail__tag">${project.tagline}</span>
     <span class="avail__meta">${escapeHtml(repo?.language || project.language)}</span>
     <span class="avail__meta">${escapeHtml(license || '许可证未标注')}</span>
-    <span class="avail__meta avail__stars">${repo ? `${icons.star(14)} ${repo.stars}` : ''}</span>
+    <span class="avail__meta avail__stars">${repo?.stars != null ? `${icons.star(14)} ${repo.stars}` : ''}</span>
     <span class="avail__go" aria-hidden="true">${icons.arrowUpRight(18)}</span>
   </a>`;
 }

@@ -39,7 +39,7 @@ function stack(repos) {
           <span class="stack__label">${layer.label}</span>
           <div class="stack__repos">${layer.repos.map((name) => {
             const repo = repoByName(repos, name);
-            const stars = repo ? `<small>${icons.star(12)} ${repo.stars}</small>` : '';
+            const stars = repo?.stars != null ? `<small>${icons.star(12)} ${repo.stars}</small>` : '';
             return `<a class="stack__repo" href="https://github.com/ViudiraTech/${name}" target="_blank" rel="noreferrer">${escapeHtml(displayName(name))}${stars}</a>`;
           }).join('')}</div>
         </div>`).join('')}

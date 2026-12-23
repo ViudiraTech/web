@@ -71,7 +71,7 @@ export function renderDrawer(repo, { readme = '', languages = {}, loading = fals
         <h2 class="drawer-title">${escapeHtml(curated?.title || repo.name)}</h2>
         <p class="drawer-desc">${escapeHtml(curated ? `${curated.tagline}。${curated.copy}` : repo.description)}</p>
         <div class="drawer-meta-grid">
-          ${meta('语言', repo.language || '—')}${meta('Stars', repo.stars)}${meta('Forks', repo.forks)}${meta('许可证', repo.license || '未标注')}${meta('最近推送', formatDate(repo.pushedAt || repo.updatedAt))}${meta('默认分支', repo.defaultBranch)}
+          ${meta('语言', repo.language || '—')}${meta('Stars', repo.stars ?? '—')}${meta('Forks', repo.forks ?? '—')}${meta('许可证', repo.license || '未标注')}${meta('最近推送', formatDate(repo.pushedAt || repo.updatedAt))}${meta('默认分支', repo.defaultBranch || '—')}
         </div>
       </div>
     </section>

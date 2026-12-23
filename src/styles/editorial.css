@@ -253,8 +253,6 @@ h3 {
 }
 
 /* ---------- Cards & lists ---------- */
-.focus-card,
-.feature-card,
 .project-card,
 .way-card,
 .principle,
@@ -262,9 +260,6 @@ h3 {
 .member,
 .stack__layer {
   border-radius: 12px;
-}
-.feature-card--flagship {
-  background: var(--surface-strong);
 }
 .stat strong,
 .start-item strong {
@@ -321,8 +316,7 @@ html[data-site-glass='off'] .project-toolbar {
 }
 
 /* ---------- Section rhythm ---------- */
-.section-heading h2,
-.about-strip__copy h2 {
+.section-heading h2{
   font-size: clamp(1.75rem, 1.2vw + 1.2rem, 2.75rem);
 }
 .page-intro h1 {
@@ -365,9 +359,6 @@ html[data-theme='light'][data-site-glass='on'] .ambient {
 html[data-theme='dark'][data-site-glass='on'] .footer {
   background: rgba(0, 0, 0, 0.55);
 }
-html[data-theme='dark'][data-site-glass='on'] .feature-card--flagship {
-  background: rgba(18, 19, 20, 0.66);
-}
 html[data-theme='dark'][data-site-glass='on'] .stat {
   border-color: rgba(255, 255, 255, 0.14);
 }
@@ -385,7 +376,6 @@ html[data-theme='dark'][data-site-glass='on'] .mobile-menu a:hover,
 html[data-theme='dark'][data-site-glass='on'] .mobile-menu a.is-current {
   background: rgba(255, 255, 255, 0.08);
 }
-html[data-theme='dark'][data-site-glass='on'] .about-strip,
 html[data-theme='dark'][data-site-glass='on'] .glass-switch--menu {
   border-top-color: var(--border-subtle);
 }
@@ -410,4 +400,22 @@ html[data-theme='dark'] .footer-brand img {
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--text-primary);
+}
+
+/* Projects without GitHub: the introductions, and where to find the rest. */
+.project-offline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+}
+.project-offline p {
+  margin: 0;
 }

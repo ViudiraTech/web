@@ -872,6 +872,11 @@ html[data-site-glass='off'] :is(.principle, .way-card) {
     font-size: 1rem;
     line-height: 1.7;
   }
+  /* Room for the rail, its labels and some air under the buttons. */
+  .stage--strata .stage__title,
+  .stage--duo .stage__title {
+    padding-bottom: 94px;
+  }
   .stage__rail {
     right: 20px;
     left: 20px;
@@ -937,4 +942,18 @@ html[data-site-glass='on'] .page-intro__field {
 }
 html[data-site-glass='on'] .page-intro {
   min-height: 0;
+}
+
+/* Buttons stay on one line down to 360 px. */
+@media (max-width: 400px) {
+  .stage .button-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .stage .btn,
+  .stage .site-liquid-action.catalog-button {
+    height: 44px;
+    padding: 0 16px;
+    font-size: 0.875rem;
+  }
 }

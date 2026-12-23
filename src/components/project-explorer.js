@@ -48,8 +48,7 @@ export function projectExplorer(repos = [], { state = 'loading', active = 'All' 
   const filtered = active === 'All' ? repos : repos.filter((repo) => repo.category === active);
   let content = filtered.map(projectCard).join('');
   if (state === 'loading') content = '<div class="loading-state">正在读取公开仓库…<div class="loading-bar"></div></div>';
-  else if (state === 'error') content = `<div class="empty-state"><p>暂时无法连接 GitHub API。你仍然可以直接前往 GitHub 查看全部项目。</p>${siteAction({ label: `${icons.github(15)} 打开 GitHub`, href: 'https://github.com/ViudiraTech', variant: 'primary', compact: true, external: true, className: 'empty-state__action' })}</div>`;
-  else if (!filtered.length) content = '<div class="empty-state">这个分类下还没有公开仓库。</div>';
+  else if (!filtered.length && state !== 'error') content = '<div class="empty-state">这个分类下还没有公开仓库。</div>';
 
   return `
     <section class="section section--tight" id="projects">
@@ -57,6 +56,7 @@ export function projectExplorer(repos = [], { state = 'loading', active = 'All' 
         <div class="project-toolbar reveal" data-glass-settings-scope="site">
           ${filterControl(repos, active)}
         </div>
+        ${state === 'error' ? `<div class="project-offline"><p>暂时无法连接 GitHub，因此没有显示星标与更新时间。</p>${siteAction({ label: `${icons.github(15)} 在 GitHub 上查看全部仓库`, href: 'https://github.com/ViudiraTech', compact: true, external: true })}</div>` : ''}
         <div class="project-grid" data-project-grid>${content}</div>
       </div>
     </section>`;

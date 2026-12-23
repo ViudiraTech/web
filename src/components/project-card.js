@@ -20,9 +20,9 @@ export function projectCard(repo) {
     ${kernelPageForRepo(repo.fullName) ? '<span class="project-card__kernel">阅读介绍与 StrictABI 评测 →</span>' : ''}
     <div class="project-card__meta">
       ${repo.language ? `<span class="meta-item">${icons.code(14)} ${escapeHtml(repo.language)}</span>` : ''}
-      <span class="meta-item">${icons.star(14)} ${repo.stars}</span>
+      ${repo.stars == null ? (repo.license ? `<span class="meta-item">${escapeHtml(repo.license)}</span>` : '') : `<span class="meta-item">${icons.star(14)} ${repo.stars}</span>
       <span class="meta-item">${icons.fork(14)} ${repo.forks}</span>
-      <span class="meta-item">${icons.clock(14)} ${formatRelative(repo.pushedAt || repo.updatedAt)}</span>
+      <span class="meta-item">${icons.clock(14)} ${formatRelative(repo.pushedAt || repo.updatedAt)}</span>`}
     </div>
   </article>`;
 }

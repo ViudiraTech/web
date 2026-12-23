@@ -1,3 +1,5 @@
+import { FEATURED_PROJECTS } from '../data/organization.js';
+
 // Known repositories get an explicit category; anything new falls back to a
 // best-effort inference from its public metadata.
 const KNOWN_CATEGORIES = {
@@ -66,6 +68,26 @@ export function normalizeRepository(repo) {
     openIssues: Number(repo.open_issues_count || 0),
     category: inferCategory(repo),
   };
+}
+
+/* GitHub is unreachable for some readers, and rate limited for others. The
+   projects still have something to say: the curated introductions stand in,
+   without any live number. */
+export function curatedRepositories() {
+  return FEATURED_PROJECTS.map((project) => ({
+    ...normalizeRepository({
+      id: project.name,
+      name: project.name,
+      full_name: `ViudiraTech/${project.name}`,
+      description: project.copy,
+      language: project.language,
+      license: project.license ? { spdx_id: project.license } : null,
+      html_url: `https://github.com/ViudiraTech/${project.name}`,
+    }),
+    stars: null,
+    forks: null,
+    defaultBranch: null,
+  }));
 }
 
 export function sortRepositories(repos) {

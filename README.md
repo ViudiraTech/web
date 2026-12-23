@@ -4,16 +4,35 @@ ViudiraTech 官方开源社区网站。Vite + Vanilla JavaScript + GitHub API + 
 
 ## 设计与内容
 
-- 默认是暖白纸面风格：衬线标题（Noto Serif SC）、无衬线正文、单一陶土色强调色，扁平卡片，没有超大字号。设计 token 在 `src/styles/tokens.css`，公共页面样式在 `src/styles/site.css`。
-- 组织介绍内容（关注方向、代表项目、技术栈、成员、近况、参与方式）集中在 `src/data/organization.js`，均取自各仓库 README 与组织主页；Stars、语言、更新时间等实时数据仍来自 GitHub API。
-- 页面：首页、项目、关于我们、社区、动态。Liquid UI Lab、折射测试与玻璃设置移到页脚「实验室」。
+- 首页是一篇发布文章：一段全屏开场，随后是正文、评测图与脚注。黑白为主，琥珀代表 Uinxed-Kernel，冰蓝代表 SpaceOS-9。字体为自托管的 Inter 与 Noto Sans SC。
+- 样式：设计 token 在 `src/styles/tokens.css` 与 `editorial.css`，首页在 `launch.css`，液态玻璃的配色在 `glass.css`。
+- 文案集中在 `src/data/organization.js`，评测数字在 `src/data/benchmarks.js` 与 `public/data/strictabi/`。Stars、语言、更新时间等实时数据仍来自 GitHub API；接口不可用时，项目页显示站内的项目介绍，不显示任何实时数字。
+- 页面：首页、项目、两款内核的介绍与评测、关于我们、社区、动态。Liquid UI Lab、折射测试与玻璃设置在页脚「实验室」。
+
+## 首页开场
+
+开场由「画面」与「标题」组成，默认组合是 `src/home/options.js` 中的 `DEFAULT_LAUNCH`。
+
+- `strata` 系统栈：四层结构随滚动逐层展开（`src/home/strata3d.js`）。
+- `duo` 双星：两款内核的星体与连接它们的星链（`src/strictabi/worlds.js`，与内核页共用）。
+- `field` 光场：跟随明暗主题的光（`src/home/field.js`）。
+
+以 `VITE_REVIEW=1` 构建时，页面底部会出现切换条，也可以用 `?stage=duo&voice=release` 指定。没有 WebGL 时显示 `public/assets/worlds/` 中的静态图；系统要求减少动态效果时，画面保持静止。
+
+## 彩蛋
+
+在设置页连续点按标题「透明与模糊」三次。桌面打开 macOS 27 模拟器，手机打开 iOS 27 模拟器。
+
+- 图标与符号在 `src/os27/icons.js` 中手绘，音乐由 `src/os27/player.js` 用 WebAudio 现场合成。
+- 壁纸与照片由 `scripts/render-wallpapers.mjs` 渲染，输出到 `public/assets/os27/`。
+- 移动与缩放只使用 transform，每个系统同时只运行一块实时玻璃。
 
 ## Liquid Glass 开关
 
 页头右侧的「液态玻璃」开关（移动端在菜单里）和 `#/settings` 的总开关是同一个偏好（`liquid`，默认关闭，存于 `localStorage`）。
 
 - **关闭**：平面页头、普通按钮与筛选标签，SVG 玻璃引擎只在实验室页面运行。
-- **开启**：页头换成共享 LiquidBottomTabs + backplate，按钮由 `siteAction()` 渲染为共享 LiquidButton（主按钮使用 `catalog-button-clay` 色调），项目筛选换成 LiquidBottomTabs，背景换成 `src/assets/warm-scene.svg` 暖色场景，内容卡片变为 CSS 毛玻璃。
+- **开启**：页头换成共享 LiquidBottomTabs + backplate，按钮由 `siteAction()` 渲染为共享 LiquidButton（主按钮使用实色填充），项目筛选换成 LiquidBottomTabs，背景换成一层缓慢移动的光，内容卡片使用同一套半透明填充，不逐张做背景模糊。
 - 切换时 `main.js` 的 `remountForGlassMode()` 销毁所有玻璃控制器并重新挂载整个外壳；`index.html` 在首帧前读取偏好，避免闪烁。
 
 ## 架构：Single-Entry SPA

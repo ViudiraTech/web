@@ -34,7 +34,7 @@ import { prepareReadabilityGlass } from './glass/readability-glass.js';
 import { getSiteGlassPreferences, isSiteLiquidEnabled, setSiteGlassPreferences } from './glass/site-preferences.js';
 import { bindLiquidButtons, destroyLiquidButtonsWithin } from './components/liquid-button.js';
 import { fetchRepositories, fetchOrgActivity, fetchLanguages, fetchReadme, decodeBase64Utf8 } from './github/api.js';
-import { CATEGORIES, normalizeRepository, sortRepositories } from './github/repositories.js';
+import { curatedRepositories, CATEGORIES, normalizeRepository, sortRepositories } from './github/repositories.js';
 import { initReveal } from './animation/reveal.js';
 import {
   initLiquidGlass,
@@ -622,7 +622,10 @@ function ensureRepos() {
       repositories = sortRepositories(result.data.filter((repo) => !repo.private && repo.name !== '.github').map(normalizeRepository));
       repoState = result.stale ? 'stale' : 'ready';
     })
-    .catch(() => { repoState = 'error'; })
+    .catch(() => {
+      repositories = curatedRepositories();
+      repoState = 'error';
+    })
     .finally(() => {
       repoPromise = null;
       if (page === 'home') refreshHomeData('projects');
